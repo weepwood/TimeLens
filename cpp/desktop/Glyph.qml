@@ -3,8 +3,8 @@ Image {
     property string glyph
     property color ink: "#616777"
     width: 18; height: width
-    sourceSize.width: width*2
-    sourceSize.height: height*2
+    sourceSize.width: 56
+    sourceSize.height: 56
     readonly property var marks: ({
         clock:"M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M12 7v5l4 2",
         shield:"M12 2 3.8 5.4V11Q4 18 12 22Q20 18 20.2 11V5.4Z M8.5 12l2.4 2.5 4.6-5",
@@ -25,6 +25,16 @@ Image {
         eye:"M2 12Q12-3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
         info:"M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M12 11v5m0-9v.5",
         exit:"M10 4H4v16h6M9 12h12m-5-5 5 5-5 5",
+        book:"M4 5q4-2 8 1 4-3 8-1v15q-5-2-8 0-4-2-8 0ZM12 6v14",
+        window:"M3 4h18v16H3ZM3 9h18M7 6.5h.1M10 6.5h.1",
+        mask:"M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M6 10h12v4H6Z",
+        lock:"M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+        picture:"M4 4h16v16H4ZM4 16l5-5 4 4 2-2 5 5M16 8a1 1 0 1 0 0 .1",
+        text:"M4 7V4h16v3M12 5v15m-4 0h8",
+        refresh:"M20 5v6h-6M4 19v-6h6M19 10a7 7 0 0 0-13-3m-1 7a7 7 0 0 0 13 3",
+        check:"M4 12l5 5L20 6",
+        folder:"M3 6V4h7l3 3h8v13H3ZM3 10h18",
+        dot:"M18 12a6 6 0 1 1-6-6 6 6 0 0 1 6 6",
         trash:"M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"
     })
     property bool solid: false

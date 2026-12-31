@@ -1,182 +1,156 @@
-#include <QApplication>
+#include "rules.h"
+#include "shell.h"
+#include "library.h"
+#include "core/protection.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QQuickWindow>
-#include <QProcess>
-#include <QSystemTrayIcon>
-#include <QMenu>
-#include <QPainter>
-#include <QTimer>
-#include <QAbstractNativeEventFilter>
-#include <windows.h>
-#include "rules.h"
+#include <QLockFile>
+#include <QTemporaryDir>
+#include <QMessageBox>
+#include <QScopeGuard>
 
-class Control final: public QObject, public QAbstractNativeEventFilter {
-    Q_OBJECT
-    Q_PROPERTY(QString state READ state NOTIFY changed)
-    Q_PROPERTY(QString shortcut READ shortcut CONSTANT)
-    QProcess child;
-    QTimer timeout;
-    QString status="connecting";
-    QString hotkey;
-    QByteArray expected;
-    void set(QString next) {
-        if(status==next) return;
-        status=next;
-        emit changed();
+bool seedExamples(const QTemporaryDir& sandbox);
+
+namespace {
+bool until(const std::function<bool()>& check,int timeout=9000) {
+    QElapsedTimer clock;
+    clock.start();
+    while(clock.elapsed()<timeout) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents,20);
+        if(check())return true;
+        QThread::msleep(15);
     }
-    void fail() {
-        timeout.stop();
-        expected.clear();
-        child.kill();
-        set("offline");
+    return check();
+}
+bool action(QObject* window,QString name) {
+    QVariant ok;
+    return QMetaObject::invokeMethod(window,"exercise",Q_RETURN_ARG(QVariant,ok),
+               Q_ARG(QVariant,QVariant(name))) && ok.toBool();
+}
+bool desktopTest(QQuickWindow* win,tl::Channel& peer,Rules& rules,Library& view) {
+#define VERIFY(condition) do {if(!(condition)){qCritical()<<"desktop check failed"<<__LINE__;return false;}}while(false)
+    auto rows=[&](int n){return !view.loading() && view.rows().size()==n;};
+    VERIFY(until([&]{return peer.state()=="paused" && rows(7);}));
+    VERIFY(action(win,"begin"));
+    VERIFY(until([&]{return rows(2);}));
+    VERIFY(action(win,"move"));
+    VERIFY(until([&]{return !view.body().isEmpty();}));
+    VERIFY(view.body().contains("山野"));
+    VERIFY(action(win,"star"));
+    VERIFY(until([&]{return rows(3);}));
+    VERIFY(action(win,"miss"));
+    VERIFY(until([&]{return rows(0);}));
+    VERIFY(action(win,"rules"));
+    VERIFY(rules.items().size()==1 && rules.items()[0].toMap()["mode"].toInt()==0);
+    VERIFY(rules.update(0,1));
+    VERIFY(rules.update(0,2));
+    VERIFY(action(win,"mask"));
+    rules.reload();
+    VERIFY(rules.items()[0].toMap()["masks"].toList().size()==1);
+    VERIFY(rules.prepare() && !rules.activate() && peer.state()=="paused");
+    VERIFY(rules.update(0,-1) && !rules.allowed());
+    VERIFY(action(win,"settings"));
+    VERIFY(action(win,"return"));
+    VERIFY(until([&]{return rows(7);}));
+    peer.killForTest();
+    VERIFY(until([&]{return peer.state()=="offline" && rows(0);}));
+    VERIFY(until([&]{peer.reconnect();return peer.state()=="paused" && rows(7);}));
+    peer.erase(0,"clear");
+    VERIFY(until([&]{return peer.state()=="paused" && rows(0) && view.body().isEmpty();}));
+    VERIFY(action(win,"empty"));
+    qInfo()<<"PASS desktop history, text, filters, pin, masks, sandbox isolation, reconnect, erase";
+    return true;
+#undef VERIFY
+}
+
+bool seedRules(const QTemporaryDir& sandbox,bool test) {
+    QList<privacy::Rule> rules;
+    const auto binary=QCoreApplication::applicationFilePath();
+    for(auto name:QStringList{"TimeLensSample.exe","Code.exe","Notes.exe"}) {
+        auto dest=sandbox.filePath(name);
+        if(!QFile::copy(binary,dest))return false;
+        auto app=tl::identify(dest);
+        if(!privacy::valid(app))return false;
+        if(test) {rules.append({app,privacy::Denied});break;}
+        if(rules.isEmpty())rules.append({app,privacy::Snapshot,{QRectF(0,.73,1,.27)}});
+        else rules.append({app,rules.size()==1?privacy::Activity:privacy::Denied});
     }
-    void send(bool test) {
-        if(child.state()!=QProcess::Running) return fail();
-        expected=test?"1 TESTING":"1 PAUSED";
-        set("waiting");
-        timeout.start(3000);
-        if(child.write(test?"1 TEST\n":"1 PAUSE\n")<0) fail();
-    }
-public:
-    explicit Control(bool test) {
-        if(!test) {
-            if(RegisterHotKey(nullptr,77,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,'P')) hotkey="Ctrl  +  Alt  +  P";
-            else if(RegisterHotKey(nullptr,77,MOD_CONTROL|MOD_ALT|MOD_SHIFT|MOD_NOREPEAT,'P'))
-                hotkey="Ctrl  +  Alt  +  Shift  +  P";
-        }
-        qApp->installNativeEventFilter(this);
-        timeout.setSingleShot(true);
-        connect(&timeout,&QTimer::timeout,this,&Control::fail);
-        connect(&child,&QProcess::finished,this,[this]{timeout.stop(); set("offline");});
-        connect(&child,&QProcess::errorOccurred,this,[this]{timeout.stop(); set("offline");});
-        connect(&child,&QProcess::readyReadStandardOutput,this,[this]{
-            if(child.bytesAvailable()>128) return fail();
-            while(child.canReadLine()) {
-                const auto message=child.readLine().trimmed();
-                if(message=="1 TESTING" && expected=="1 PAUSED") continue;
-                if(message!=expected || expected.isEmpty()) return fail();
-                expected.clear();
-                timeout.stop();
-                set(message=="1 PAUSED"?"paused":"testing");
-            }
-        });
-    }
-    ~Control() override {
-        qApp->removeNativeEventFilter(this);
-        if(!hotkey.isEmpty()) UnregisterHotKey(nullptr,77);
-        disconnect(&child,nullptr,this,nullptr);
-        if(child.state()!=QProcess::NotRunning) {
-            child.closeWriteChannel();
-            if(!child.waitForFinished(1000)) {child.kill(); child.waitForFinished(1000);}
-        }
-    }
-    bool nativeEventFilter(const QByteArray&,void* msg,qintptr*) override {
-        auto m=static_cast<MSG*>(msg);
-        if(m->message==WM_HOTKEY && m->wParam==77) {pause();return true;}
-        return false;
-    }
-    QString shortcut() const {return hotkey;}
-    QString state() const {return status;}
-    void crashTest(){child.kill();}
-    Q_INVOKABLE void reconnect() {
-        if(child.state()!=QProcess::NotRunning) return;
-        set("connecting");
-        expected="1 PAUSED";
-        timeout.start(5000);
-        child.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* a){a->flags|=CREATE_NO_WINDOW;});
-        child.start(QCoreApplication::applicationDirPath()+"/TimeLens.Recorder.exe",QStringList{});
-    }
-    Q_INVOKABLE void exercise(){if(status=="paused")send(true);}
-    Q_INVOKABLE void pause(){
-        if(status=="testing" || (status=="waiting" && expected=="1 TESTING")) send(false);
-    }
-signals:
-    void changed();
-};
+    return privacy::write(sandbox.filePath("policy.dpapi"),rules);
+}
+}
 
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
+    QCoreApplication::setApplicationName("TimeLens");
     app.setFont(QFont("Microsoft YaHei UI"));
-    bool test=app.arguments().contains("--self-test");
-    const bool preview=app.arguments().contains("--preview");
-    QTemporaryDir sandbox;
-    if((test||preview) && !sandbox.isValid())return 7;
-    auto path=test||preview?sandbox.filePath("rules.json"):
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/QtPreview/rules.json";
-    if(test || (preview && app.arguments().contains("--privacy"))) {
-        auto fixture=identify(QCoreApplication::applicationFilePath());
-        if(!privacy::valid(fixture) || !privacy::write(path,{{fixture,privacy::Denied}})) return 9;
+    const auto args=app.arguments();
+    const bool test=args.contains("--self-test");
+    const bool preview=args.contains("--preview");
+    const bool demo=args.contains("--demo");
+    const bool isolated=test || preview || demo;
+    const bool examples=test || demo || (preview && args.contains("--history"));
+    std::unique_ptr<QTemporaryDir> sandbox;
+    if(isolated) {
+        sandbox=std::make_unique<QTemporaryDir>(QDir::tempPath()+"/TimeLens-demo-XXXXXX");
+        if(!sandbox->isValid())return 7;
+        if(examples && !seedExamples(*sandbox))return 8;
+        if((test || (preview && (args.contains("--privacy") || args.contains("--mask") ||
+           args.contains("--confirm")))) && !seedRules(*sandbox,test))return 9;
     }
-    Rules policy(path);
-    Control control(test);
+    auto root=isolated?sandbox->path():tl::profilePath();
+    if(root.isEmpty() || !QDir().mkpath(root)) {
+        if(!isolated)QMessageBox::warning(nullptr,"TimeLens","无法创建本地目录，已安全退出。");
+        return 3;
+    }
+    QLockFile lock(root+"/desktop.lock");
+    lock.setStaleLockTime(0);
+    if(!lock.tryLock()) {
+        if(!isolated)QMessageBox::information(nullptr,"TimeLens","无法独占本地目录。若已运行，请从系统托盘打开 TimeLens。");
+        return 4;
+    }
+    tl::Channel peer(isolated?tl::Channel::Mode::Sandbox:tl::Channel::Mode::Local,root);
+    Rules rules(root+"/policy.dpapi",peer,isolated);
+    Library view(root);
+    Shell platform(peer,isolated,examples && !test);
+    QObject::connect(&peer,&tl::Channel::changed,&view,[&]{
+        if(peer.state()=="offline" || peer.state()=="erasing")view.connected(false);
+        else if(peer.state()=="paused" || peer.state()=="running")view.connected(true);
+    });
+    QObject::connect(&peer,&tl::Channel::refreshed,&view,&Library::refresh);
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty("control",&control);
-    engine.rootContext()->setContextProperty("policy",&policy);
+    bool warnings=false;
+    QObject::connect(&engine,&QQmlEngine::warnings,&app,[&]{warnings=true;});
+    engine.addImageProvider("history",view.provider());
+    engine.rootContext()->setContextProperty("control",&peer);
+    engine.rootContext()->setContextProperty("platformUi",&platform);
+    engine.rootContext()->setContextProperty("policy",&rules);
+    engine.rootContext()->setContextProperty("library",&view);
     engine.load(QUrl("qrc:/desktop/Home.qml"));
-    if(engine.rootObjects().isEmpty()) return 2;
+    if(engine.rootObjects().isEmpty())return 2;
     auto win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!win)return 2;
-    if(app.arguments().contains("--compact")) win->resize(920,630);
-    if(preview && app.arguments().contains("--privacy")) win->setProperty("page",1);
-    if(preview && app.arguments().contains("--mask")) QMetaObject::invokeMethod(win,"previewMask");
-    if(test) {
-        QVariant passed;
-        if(!QMetaObject::invokeMethod(win,"exerciseUi",Q_RETURN_ARG(QVariant,passed)) || !passed.toBool())return 8;
-    }
-    if(preview && app.arguments().contains("--settings")) win->setProperty("page",2);
-    QPixmap logo(64,64);
-    logo.fill(Qt::transparent);
-    QPainter p(&logo);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen); p.setBrush(QColor("#564bd6")); p.drawRoundedRect(0,0,64,64,16,16);
-    p.setPen(QPen(Qt::white,5)); p.drawEllipse(12,12,40,40); p.drawLine(32,18,32,33); p.drawLine(32,33,44,38); p.end();
-    win->setIcon(QIcon(logo));
-    QMenu menu;
-    QSystemTrayIcon tray{QIcon(logo)};
-    auto show=[&]{win->showNormal();win->raise();win->requestActivate();};
-    menu.addAction("打开 TimeLens",show);
-    menu.addAction("暂停演练",&control,&Control::pause);
-    menu.addSeparator();
-    menu.addAction("退出",&app,&QCoreApplication::quit);
-    tray.setContextMenu(&menu);
-    QObject::connect(&tray,&QSystemTrayIcon::activated,&app,[&](auto reason){
-        if(reason==QSystemTrayIcon::Trigger || reason==QSystemTrayIcon::DoubleClick) show();
-    });
-    QObject::connect(&control,&Control::changed,&app,[&]{
-        tray.setToolTip("TimeLens · "+(control.state()=="testing"?QString("演练中"):QString("未记录"))+" · 无屏幕采集");
-    });
-    int step=0;
-    if(test) {
-        QTimer::singleShot(15000,&app,[&]{app.exit(5);});
-        QObject::connect(&control,&Control::changed,&app,[&]{
-            auto state=control.state();
-            if(state=="connecting" || state=="waiting")return;
-            const QStringList expected{"paused","testing","paused","testing","offline","paused"};
-            if(step>=expected.size() || state!=expected[step++]) {app.exit(4);return;}
-            QTimer::singleShot(50,&app,[&]{
-                switch(step) {
-                    case 1: case 3: control.exercise();break;
-                    case 2: control.pause();break;
-                    case 4: control.crashTest();break;
-                    case 5: control.reconnect();break;
-                    case 6: app.exit(0);break;
-                }
-            });
-        });
-    } else {
-        const bool hasTray=QSystemTrayIcon::isSystemTrayAvailable();
-        win->setProperty("hasTray",hasTray);
-        if(hasTray) {tray.show(); app.setQuitOnLastWindowClosed(false);}
-        win->show();
-        if(preview) {
-            QTimer::singleShot(900,&app,[&]{
-                const auto path=QCoreApplication::applicationDirPath()+"/preview.png";
-                app.exit(win->grabWindow().save(path)?0:6);
-            });
+    if(args.contains("--compact"))win->resize(920,630);
+    if(args.contains("--wide"))win->resize(1440,900);
+    platform.attach(win);
+    auto done=qScopeGuard([&]{platform.detach();peer.shutdown();});
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&peer,&tl::Channel::pause);
+    win->show();
+    QTimer::singleShot(0,&peer,&tl::Channel::reconnect);
+    if(test || preview)QTimer::singleShot(100,&app,[&]{
+        if(test) {
+            const bool result=desktopTest(win,peer,rules,view);
+            app.exit(!result?10:warnings?11:0);
+            return;
         }
-    }
-    QTimer::singleShot(0,&control,&Control::reconnect);
+        if(!until([&]{return peer.state()=="paused" && !view.loading() &&
+                    (!examples || view.rows().size()==7);}))return app.exit(12);
+        for(auto mode:QStringList{"privacy","mask","settings","confirm","text","search","enlarge","favorite","activity"})
+            if(args.contains("--"+mode) && !action(win,"preview-"+mode))return app.exit(13);
+        QTimer::singleShot(900,&app,[&]{
+            auto path=QCoreApplication::applicationDirPath()+"/preview.png";
+            auto image=win->grabWindow();
+            app.exit(!image.save(path)?14:warnings?11:0);
+        });
+    });
     return app.exec();
 }
-#include "desktop.moc"

@@ -17,6 +17,9 @@ __pycache__/
 
 # Local history, temporary exports and diagnostics
 *.db*
+*.dpapi
+**/LocalHistory-v2/
+**/QtPreview/
 *.sqlite*
 *.log
 *.dmp

@@ -11,6 +11,7 @@
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include "probe.h"
+#include "core/frame.h"
 #include <QElapsedTimer>
 
 using namespace winrt;
@@ -25,19 +26,21 @@ struct Apartment {
 };
 }
 
-void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObject* stats) {
+// Both callers supply a restrictive guard. The M0 entry point remains self-only.
+static void readWindow(quintptr id, const FrameHandler& consume, int count,
+                       QJsonObject* stats,const tl::Guard& allowed) {
     QElapsedTimer timer;
     timer.start();
     Apartment apartment;
     auto hwnd = reinterpret_cast<HWND>(id);
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    require(pid == GetCurrentProcessId() && IsWindowVisible(hwnd) && !IsIconic(hwnd), "fixture only");
+    require(allowed(),"fixture only");
     require(GraphicsCaptureSession::IsSupported(), "WGC unavailable");
     auto factory = get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
     GraphicsCaptureItem item{nullptr};
     check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
     if(stats) stats->insert("target_ms",timer.elapsed());
+    const auto initial=item.Size();
+    require(initial.Width>0 && initial.Height>0 && qint64(initial.Width)*initial.Height<=16777216,"frame size");
     com_ptr<ID3D11Device> gpu;
     com_ptr<ID3D11DeviceContext> context;
     check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
@@ -53,6 +56,7 @@ void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObj
     auto ready = std::make_shared<handle>(CreateEventW(nullptr,FALSE,FALSE,nullptr));
     require(bool(*ready),"frame event");
     auto revoke = pool.FrameArrived(auto_revoke,[ready](auto const&,auto const&){ SetEvent(ready->get()); });
+    require(allowed(),"expired");
     session.StartCapture();
     if(stats) stats->insert("session_ready_ms",timer.elapsed());
     com_ptr<ID3D11Texture2D> staging;
@@ -61,12 +65,12 @@ void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObj
         auto deadline=GetTickCount64()+(n==0?6000:3000);
         while (!(frame=pool.TryGetNextFrame())) {
             auto now=GetTickCount64();
-            require(IsWindowVisible(hwnd) && !IsIconic(hwnd),"hidden target");
+            require(allowed(),"expired");
             require(now<deadline,"frame wait");
             auto wait=WaitForSingleObject(ready->get(),DWORD(std::min<ULONGLONG>(250,deadline-now)));
             require(wait==WAIT_TIMEOUT || wait==WAIT_OBJECT_0,"event error");
         }
-        require(IsWindowVisible(hwnd) && !IsIconic(hwnd),"hidden target");
+        require(allowed(),"expired");
         if(n==0 && stats) stats->insert("arrived_ms",timer.elapsed());
         require(bool(frame), "WGC timeout");
         auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
@@ -74,7 +78,7 @@ void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObj
         check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D), src.put_void()));
         D3D11_TEXTURE2D_DESC d{};
         src->GetDesc(&d);
-        require(d.Width == item.Size().Width && d.Height == item.Size().Height, "fixture resized");
+        require(d.Width == initial.Width && d.Height == initial.Height && d.Width == item.Size().Width && d.Height == item.Size().Height, "fixture resized");
         require(d.Width == frame.ContentSize().Width && d.Height == frame.ContentSize().Height, "size changed");
         d.Usage = D3D11_USAGE_STAGING;
         d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -87,6 +91,7 @@ void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObj
         context->Unmap(staging.get(), 0);
         frame.Close();
         require(!image.isNull(), "empty image");
+        require(allowed(),"expired");
         consume(std::move(image), timer.elapsed());
         timer.restart();
     }
@@ -95,7 +100,16 @@ void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObj
     pool.Close();
 }
 
-QString recognize(const QImage& image) {
+void captureSeries(quintptr id,const FrameHandler& consume,int count,QJsonObject* stats) {
+    readWindow(id,consume,count,stats,[id]{
+        auto hwnd=reinterpret_cast<HWND>(id);
+        DWORD pid=0;
+        GetWindowThreadProcessId(hwnd,&pid);
+        return pid==GetCurrentProcessId() && IsWindowVisible(hwnd) && !IsIconic(hwnd);
+    });
+}
+
+static QString recognizeText(const QImage& image,bool compact) {
     Apartment apartment;
     winrt::Windows::Storage::Streams::DataWriter writer;
     writer.WriteBytes(array_view<const uint8_t>(image.constBits(), image.constBits()+image.sizeInBytes()));
@@ -106,7 +120,24 @@ QString recognize(const QImage& image) {
         auto engine = winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromLanguage(winrt::Windows::Globalization::Language(tag));
         require(bool(engine), "install English and Simplified Chinese OCR");
         auto words = engine.RecognizeAsync(bitmap).get().Text();
-        result += QString::fromWCharArray(words.c_str()).remove(' ') + "\n";
+        auto line=QString::fromWCharArray(words.c_str()).trimmed();
+        if(compact || QString::fromWCharArray(tag).startsWith("zh")) line.remove(' ');
+        if(!line.isEmpty() && !result.contains(line)) result += line + "\n";
     }
     return result;
+}
+
+QString recognize(const QImage& image) {return recognizeText(image,true);}
+
+tl::Result tl::grab(const Ticket& ticket,const Fingerprint& previous) {
+    try {
+        QImage image;
+        auto allowed=[&]{return ticket.active();};
+        readWindow(ticket.target.hwnd,[&](QImage frame,qint64){image=std::move(frame);},1,nullptr,allowed);
+        return processImage(std::move(image),ticket.rule.masks,previous,allowed,
+                            [](const QImage& f){return recognizeText(f,false);});
+    } catch(...) {
+        return {ticket.current && ticket.current->load()==ticket.generation ?
+            Outcome::CaptureError:Outcome::Cancelled};
+    }
 }
