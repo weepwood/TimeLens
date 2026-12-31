@@ -1,0 +1,46 @@
+name: Windows CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CGO_ENABLED: '1'
+      CC: gcc
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Check toolchain
+        run: |
+          gcc --version
+          go version
+          dotnet --list-sdks
+      - run: go mod verify
+      - name: Build desktop and run isolated tests
+        run: ./scripts/windows.ps1
+      - run: go vet -tags sqlite_fts5 ./...
+      - run: node scripts/bridge.mjs
+      - name: Package desktop preview
+        run: python scripts/dist.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeLens-Windows-x64
+          path: build/TimeLens-M2-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7

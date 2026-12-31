@@ -1,0 +1,49 @@
+# Local builds and generated packages
+/build/
+/dist/
+**/bin/
+**/obj/
+*.exe
+*.dll
+*.pdb
+*.msix
+*.zip
+*.test
+coverage.*
+node_modules/
+__pycache__/
+.venv/
+*.pyc
+
+# Local history, temporary exports and diagnostics
+*.db*
+*.sqlite*
+*.log
+*.dmp
+*.trace
+*.etl
+*.har
+*.mp4
+probe.json
+host-*.json
+/history/
+/captures/
+/screenshots/
+/data/
+
+# Credentials and local configuration
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.crt
+*.local.json
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

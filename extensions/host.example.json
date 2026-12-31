@@ -1,0 +1,7 @@
+{
+ "name": "dev.timelens.m0",
+ "description": "TimeLens synthetic bridge",
+ "path": "REPLACE_WITH_ABSOLUTE_BROWSERHOST_PATH",
+ "type": "stdio",
+ "allowed_origins": ["chrome-extension://REPLACE_WITH_UNPACKED_EXTENSION_ID/"]
+}

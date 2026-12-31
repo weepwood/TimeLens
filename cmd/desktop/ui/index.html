@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>TimeLens</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="brand"><i></i>TimeLens</div>
+<button id="timeline" class="tab selected">时间轴</button><button class="tab" id="gallery">画面检索</button>
+<span class="push" id="status">正在检查本地存储</span><button id="toggle" class="primary">开始记录</button></header>
+<main>
+<nav><h1 id="heading">活动时间轴</h1>
+<button class="push" id="prev" aria-label="前一天">‹</button><input id="date" aria-label="日期" type="date"><button id="next" aria-label="后一天">›</button><button id="today">今天</button></nav>
+<section class="summary" id="summary">
+<div class="tools"><strong id="total">0 秒</strong><small id="stats"></small><small class="push">前台使用时长 · 每格 30 分钟</small></div>
+<div class="bar" id="bars"></div><div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+</section>
+<div class="grid"><section id="activity">
+<div class="tools"><h2>应用记录</h2><input type="search" class="push" id="filter" placeholder="筛选应用名" aria-label="筛选应用名"></div>
+<div id="list"></div>
+<div class="empty" id="empty">
+<svg width="132" height="74" viewBox="0 0 132 74" aria-hidden="true"><path stroke="#cad9e1" stroke-dasharray="4 4" d="M0 37H132"/><circle cx="66" cy="37" r="33" fill="#e6f5ef"/><circle cx="66" cy="37" r="23" fill="#fff" stroke="#108175" stroke-width="2"/><path d="M66 22V37L78 43" fill="none" stroke="#108175" stroke-width="3" stroke-linecap="round"/><circle cx="66" cy="37" r="3" fill="#163b4d"/></svg>
+<strong id="emptyTitle">这一天还没有记录</strong><p id="emptyText"></p></div>
+</section>
+<section id="results" hidden>
+<div class="tools"><input type="search" id="query" maxlength="100" placeholder="搜索画面文字，例如 Go 时光机" aria-label="搜索画面文字"><label><input type="checkbox" id="all"> 全部日期</label><button id="find" class="primary">搜索</button></div>
+<div class="tools"><span id="matches"></span><button class="link" id="scope" hidden>取消时段限制 ×</button></div>
+<div id="hits"></div><button id="more" hidden>加载更早的画面</button>
+</section>
+<aside><div class="tools"><h2>记录范围</h2><button class="link push" id="edit">编辑应用</button></div>
+<div id="apps"></div>
+<hr><div class="tools"><h2>窗口截图</h2><span id="indicator" class="push">已关闭</span></div>
+<p id="tip"></p>
+<button id="configure">选择截图应用</button>
+<hr><h2>本机存储</h2><p class="quiet" id="volume"></p>
+<button class="link" id="forget">忘记最近 5 分钟</button><button class="link danger" id="clear">清空记录</button>
+</aside></div>
+<p class="quiet">记录时关闭窗口会收起到托盘。空闲 2 分钟后停止采样。暂停会撤销本次截图授权。</p>
+</main>
+<dialog id="settings"><h2>应用计时</h2><p>只记录选中的进程名与前台时段。保存会暂停计时，并关闭截图。</p>
+<input id="allowed" placeholder="进程名，用逗号分隔" aria-label="允许的进程名">
+<div class="chips"><button data-name="notepad.exe">＋ 记事本</button><button data-name="code.exe">＋ VS Code</button><button data-name="explorer.exe">＋ 资源管理器</button><button data-name="mspaint.exe">＋ 画图</button><button data-name="winword.exe">＋ Word</button><button data-name="excel.exe">＋ Excel</button></div>
+<footer><button data-close>取消</button><button id="save" class="primary">保存并暂停</button></footer></dialog>
+<dialog id="privacy"><h2>授权本次截图</h2>
+<p>仅在下方应用处于前台时，每隔约 6 秒尝试保存一张窗口画面和识别文字。授权覆盖该进程名的所有窗口，画面可能包含被遮住的内容。</p>
+<select id="target" aria-label="截图应用"></select>
+<p id="available"></p>
+<label><input id="mask" type="checkbox"> 遮挡窗口中的矩形区域</label>
+<div id="coords" hidden><p>以整个窗口左上角为原点，按百分比填写。移动界面元素后请重新检查遮挡范围。</p>
+<div class="tools"><label>左 %<input id="x" type="number" min="0" max="99" value="0"></label><label>上 %<input id="y" type="number" min="0" max="99" value="0"></label><label>宽 %<input id="w" type="number" min="1" max="100" value="100"></label><label>高 %<input id="h" type="number" min="1" max="100" value="15"></label></div><div id="schema"><i></i></div></div>
+<p class="warn">敏感文字检测可能漏识别。请勿选择含有密码、个人资料或机密内容的应用。</p>
+<footer><button data-close>取消</button><button id="grant" class="primary">允许本次截图</button></footer></dialog>
+<dialog id="viewer"><div class="tools"><strong id="caption"></strong><button class="push" data-close>关闭 ×</button></div>
+<div id="stage"><img alt="历史窗口画面" id="image"></div>
+<div class="tools"><button id="back">← 上一张</button><button id="play">自动回放</button><button id="forward">下一张 →</button><span id="position"></span><button class="danger push" id="remove">删除画面</button></div>
+<details open><summary>识别文字</summary><pre id="ocr"></pre></details></dialog>
+<dialog id="confirm"><h2 id="question"></h2><p>此操作无法撤销。</p><footer><button id="cancel">取消</button><button class="primary" id="yes">确认删除</button></footer></dialog>
+<div role="status" id="notice"></div><script src="app.js" defer></script><script src="gallery.js" defer></script></body></html>

@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "TimeLens M0 · Synthetic bridge",
+  "version": "0.0.1",
+  "permissions": ["nativeMessaging"],
+  "action": {"default_title": "Test synthetic messages"},
+  "background": {"service_worker": "worker.js"},
+  "incognito": "not_allowed"
+}
