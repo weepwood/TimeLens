@@ -9,12 +9,14 @@
 #include <QJsonDocument>
 #include <QGuiApplication>
 #include <atomic>
+#include <QThread>
 #include <cstdio>
 
 class Tiles final: public QQuickImageProvider {
     QList<QByteArray> png;
 public:
-    std::atomic<int> decoded{0};
+    std::atomic<int> decoded{0}, started{0};
+    const int delay = qBound(0,qEnvironmentVariableIntValue("TIMELENS_TILE_DELAY_MS"),30);
     Tiles():QQuickImageProvider(Image) {
         for(int i=0;i<256;++i) {
             QImage image(240,136,QImage::Format_RGB32);
@@ -32,6 +34,8 @@ public:
         }
     }
     QImage requestImage(const QString& id,QSize* size,const QSize&) override {
+        ++started;
+        if(delay) QThread::msleep(delay);
         auto image=QImage::fromData(png.at(id.toInt()%256),"PNG");
         if(size) *size=image.size();
         if(!image.isNull()) ++decoded;
@@ -49,19 +53,44 @@ int timelineTest(QGuiApplication& app) {
     if(!win) return 2;
     QList<double> intervals;
     QElapsedTimer clock;
-    int frames=0;
+    int frames=0, stalled=0;
+    bool scheduled=false;
+    clock.start();
+    auto report=[&](bool complete) {
+        std::sort(intervals.begin(),intervals.end());
+        int last=win->property("last").toInt();
+        bool pass=complete && tiles->decoded>200 && last>90000 && !win->property("errors").toInt();
+        QJsonObject r{{"frames",int(intervals.size())},{"decoded",tiles->decoded.load()},
+            {"started",tiles->started.load()},{"delay_ms",tiles->delay},{"last",last},
+            {"stalled_swaps",stalled},{"pass",pass}};
+        for(auto name:{"requested","ready","superseded","errors"}) r[name]=win->property(name).toInt();
+        if(complete) {
+            r["p50_ms"]=intervals[299];
+            r["p95_ms"]=intervals[569];
+            r["max_ms"]=intervals.last();
+        }
+        std::puts(QJsonDocument(r).toJson(QJsonDocument::Compact).constData());
+        app.exit(pass?0:1);
+    };
     QObject::connect(win,&QQuickWindow::frameSwapped,&app,[&]{
+        // Asynchronous image completions also emit frameSwapped. Advance only
+        // when all four full tiles are ready for this viewport.
+        if(scheduled) return;
+        QVariant ready;
+        if(!QMetaObject::invokeMethod(win,"visibleReady",Q_RETURN_ARG(QVariant,ready)) || !ready.toBool()) {
+            ++stalled;
+            win->update();
+            return;
+        }
         if(++frames>30) intervals.append(clock.nsecsElapsed()/1e6);
-        clock.start();
-        if(frames==630) {
-            std::sort(intervals.begin(),intervals.end());
-            bool pass=tiles->decoded>200 && win->property("last").toInt()>90000;
-            QJsonObject r{{"frames",600},{"p50_ms",intervals[299]},{"p95_ms",intervals[569]},
-                {"max_ms",intervals.last()},{"decoded",tiles->decoded.load()},{"pass",pass}};
-            std::puts(QJsonDocument(r).toJson(QJsonDocument::Compact).constData());
-            app.exit(pass?0:1);
-        } else win->setProperty("step",frames);
+        clock.restart();
+        if(frames==630) return report(true);
+        scheduled=true;
+        QTimer::singleShot(0,win,[&]{
+            win->setProperty("step",frames);
+            scheduled=false;
+        });
     },Qt::QueuedConnection);
-    QTimer::singleShot(45000,&app,[&]{app.exit(3);});
+    QTimer::singleShot(45000,&app,[&]{report(false);});
     return app.exec();
 }

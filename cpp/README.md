@@ -1,6 +1,6 @@
 # TimeLens · Windows C++ / Qt
 
-> [AI 接手指南](../AI_HANDOFF.md) · [未完成任务](BACKLOG.md) · 交接复测 4/5，缩略图用例失败，见 B1。
+> [AI 接手指南](../AI_HANDOFF.md) · [未完成任务](BACKLOG.md) · [M1.2 操作指南与复测](M1.2.md) · 当前仅使用示例记录。
 
 [Windows M0b 与 M1 验收报告](WINDOWS-M0B.md) · [开发方案](PLAN.md)
 
@@ -31,7 +31,7 @@ python bench/summary.py $results
 
 ## 从源码复测
 
-需要 Windows 11 x64、可用 D3D11、MSVC x64 开发者命令行、Windows SDK 10.0.26100、CMake 3.25+、Ninja、Qt 6.10.3 MSVC 2022 x64（含 Quick 和 QML），以及英语和简体中文 OCR 语言组件。Qt 安装目录按实际替换。首次配置要联网获取带 SHA256 校验的 SQLite 头文件和 SQLitePCLRaw.lib.e_sqlcipher 的原生 DLL，不使用 .NET 运行时。在 cpp 目录打开 Developer PowerShell 7。
+需要 Windows 11 x64、可用 D3D11、MSVC x64 开发者命令行、Windows SDK 10.0.26100、CMake 3.25+、Ninja、Qt 6.10.3 MSVC 2022 x64（含 Quick、QML、Qt Quick Controls Basic、Widgets 和 SVG 插件），以及英语和简体中文 OCR 语言组件。Qt 安装目录按实际替换。首次配置要联网获取带 SHA256 校验的 SQLite 头文件和 SQLitePCLRaw.lib.e_sqlcipher 的原生 DLL，不使用 .NET 运行时。在 cpp 目录打开 Developer PowerShell 7。
 
 ~~~powershell
 $qt = 'C:\Qt\6.10.3\msvc2022_64'

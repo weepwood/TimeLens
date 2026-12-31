@@ -1,8 +1,8 @@
 # TimeLens
 
-> **Windows C++ / Qt M1.1 developer preview** · [Handoff](AI_HANDOFF.md) · [Open work](cpp/BACKLOG.md) · [Build](cpp/README.md)
+> **Windows C++ / Qt M1.2 developer preview** · [Handoff](AI_HANDOFF.md) · [Open work](cpp/BACKLOG.md) · [Build](cpp/README.md)
 >
-> The Qt desktop exercises controls only. The thumbnail test failed during handoff. The guide below describes Go M2.
+> The Qt desktop previews synthetic history and local privacy rules. Screen recording is disabled. The guide below describes Go M2.
 
 [简体中文](README.md) · [Windows preview](https://github.com/weepwood/TimeLens/releases) · [Privacy and security](SECURITY.md)
 

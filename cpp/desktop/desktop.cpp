@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QAbstractNativeEventFilter>
 #include <windows.h>
+#include "rules.h"
 
 class Control final: public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
@@ -98,18 +99,37 @@ int main(int argc,char** argv) {
     QApplication app(argc,argv);
     app.setFont(QFont("Microsoft YaHei UI"));
     bool test=app.arguments().contains("--self-test");
+    const bool preview=app.arguments().contains("--preview");
+    QTemporaryDir sandbox;
+    if((test||preview) && !sandbox.isValid())return 7;
+    auto path=test||preview?sandbox.filePath("rules.json"):
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/QtPreview/rules.json";
+    if(test || (preview && app.arguments().contains("--privacy"))) {
+        auto fixture=identify(QCoreApplication::applicationFilePath());
+        if(!privacy::valid(fixture) || !privacy::write(path,{{fixture,privacy::Denied}})) return 9;
+    }
+    Rules policy(path);
     Control control(test);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("control",&control);
+    engine.rootContext()->setContextProperty("policy",&policy);
     engine.load(QUrl("qrc:/desktop/Home.qml"));
     if(engine.rootObjects().isEmpty()) return 2;
     auto win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!win)return 2;
+    if(app.arguments().contains("--compact")) win->resize(920,630);
+    if(preview && app.arguments().contains("--privacy")) win->setProperty("page",1);
+    if(preview && app.arguments().contains("--mask")) QMetaObject::invokeMethod(win,"previewMask");
+    if(test) {
+        QVariant passed;
+        if(!QMetaObject::invokeMethod(win,"exerciseUi",Q_RETURN_ARG(QVariant,passed)) || !passed.toBool())return 8;
+    }
+    if(preview && app.arguments().contains("--settings")) win->setProperty("page",2);
     QPixmap logo(64,64);
     logo.fill(Qt::transparent);
     QPainter p(&logo);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen); p.setBrush(QColor("#177963")); p.drawRoundedRect(0,0,64,64,16,16);
+    p.setPen(Qt::NoPen); p.setBrush(QColor("#564bd6")); p.drawRoundedRect(0,0,64,64,16,16);
     p.setPen(QPen(Qt::white,5)); p.drawEllipse(12,12,40,40); p.drawLine(32,18,32,33); p.drawLine(32,33,44,38); p.end();
     win->setIcon(QIcon(logo));
     QMenu menu;
@@ -124,7 +144,7 @@ int main(int argc,char** argv) {
         if(reason==QSystemTrayIcon::Trigger || reason==QSystemTrayIcon::DoubleClick) show();
     });
     QObject::connect(&control,&Control::changed,&app,[&]{
-        tray.setToolTip("TimeLens M1 · "+control.state()+" · 无屏幕采集");
+        tray.setToolTip("TimeLens · "+(control.state()=="testing"?QString("演练中"):QString("未记录"))+" · 无屏幕采集");
     });
     int step=0;
     if(test) {
@@ -149,8 +169,8 @@ int main(int argc,char** argv) {
         win->setProperty("hasTray",hasTray);
         if(hasTray) {tray.show(); app.setQuitOnLastWindowClosed(false);}
         win->show();
-        if(app.arguments().contains("--preview")) {
-            QTimer::singleShot(1300,&app,[&]{
+        if(preview) {
+            QTimer::singleShot(900,&app,[&]{
                 const auto path=QCoreApplication::applicationDirPath()+"/preview.png";
                 app.exit(win->grabWindow().save(path)?0:6);
             });

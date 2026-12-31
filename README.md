@@ -1,8 +1,8 @@
 # TimeLens · 个人电脑时光机
 
-> **Windows C++ / Qt M1.1 开发预览** · [AI 接手指南](AI_HANDOFF.md) · [未完成任务与验收](cpp/BACKLOG.md) · [构建](cpp/README.md)
+> **Windows C++ / Qt M1.2 开发预览** · [AI 接手指南](AI_HANDOFF.md) · [未完成任务与验收](cpp/BACKLOG.md) · [构建](cpp/README.md)
 >
-> 当前 Qt 桌面仅演练控制。交接复测中缩略图用例失败。下方内容和 CI 徽章对应原 Go M2 预览版。
+> [查看时间轴与隐私规则](cpp/M1.2.md)。当前 Qt 桌面仅展示合成记录，未启用真实采集。下方内容和 CI 徽章对应原 Go M2 预览版。
 
 [![Windows CI](https://github.com/weepwood/TimeLens/actions/workflows/ci.yml/badge.svg)](https://github.com/weepwood/TimeLens/actions/workflows/ci.yml)
 ![Windows 11 x64](https://img.shields.io/badge/Windows_11-x64-176b88)
