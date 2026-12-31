@@ -105,3 +105,58 @@ QString verifyVault(const QImage& image, const QString& document) {
     require(sandbox.remove(), "cleanup");
     return version;
 }
+#include <QElapsedTimer>
+#include <QJsonArray>
+QJsonObject storageBench(const QImage& image) {
+    QTemporaryDir tmp;
+    require(tmp.isValid(),"bench directory");
+    Secret secret;
+    require(BCryptGenRandom(nullptr,secret.bytes,32,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0,"entropy");
+    QJsonObject data;
+    QElapsedTimer t;
+    t.start();
+    auto db=openDb(tmp.filePath("bench.db"),DATA_BLOB{32,secret.bytes});
+    execute(db,"PRAGMA temp_store=MEMORY; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"
+        "CREATE TABLE frames(id INTEGER PRIMARY KEY, png BLOB);"
+        "CREATE VIRTUAL TABLE docs USING fts5(body, tokenize='trigram');");
+    data["open_schema_ms"]=t.restart();
+    QBuffer png;
+    require(png.open(QIODevice::WriteOnly) && image.save(&png,"PNG"),"encode frame");
+    data["encode_ms"]=t.restart();
+    QJsonArray commits, batches, queries;
+    for(int size:{1,10}) {
+        for(int i=0;i<40;++i) {
+            t.restart();
+            execute(db,"BEGIN IMMEDIATE");
+            for(int j=0;j<size;++j) {
+                auto insert=prepare(db,"INSERT INTO frames(png) VALUES(?)");
+                require(sqlite3_bind_blob(insert.get(),1,png.data().data(),int(png.size()),SQLITE_TRANSIENT)==SQLITE_OK &&
+                    sqlite3_step(insert.get())==SQLITE_DONE,"insert");
+                execute(db,"INSERT INTO docs(rowid,body) VALUES(last_insert_rowid(),'TIMELENS 个人电脑时光机')");
+            }
+            execute(db,"COMMIT");
+            (size==1?commits:batches).append(t.nsecsElapsed()/1e6);
+        }
+    }
+    data["single_ms"]=commits;
+    data["batch10_ms"]=batches;
+    t.restart();
+    execute(db,"WITH RECURSIVE ids(i) AS (VALUES(441) UNION ALL SELECT i+1 FROM ids WHERE i<100000)"
+        " INSERT INTO docs(rowid,body) SELECT i,'TIMELENS 测试文档 '||i FROM ids");
+    data["fill_ms"]=t.restart();
+    for(int i=0;i<100;++i) {
+        t.restart();
+        auto s=prepare(db,"SELECT rowid FROM docs WHERE docs MATCH ? ORDER BY rowid DESC LIMIT 20");
+        require(sqlite3_bind_text(s.get(),1,i%2?"时光机":"测试文档",-1,SQLITE_STATIC)==SQLITE_OK,"bind query");
+        for(int j=0;j<20;++j) require(sqlite3_step(s.get())==SQLITE_ROW,"search results");
+        queries.append(t.nsecsElapsed()/1e6);
+    }
+    data["search_ms"]=queries;
+    execute(db,"BEGIN; DELETE FROM frames; ROLLBACK");
+    auto check=prepare(db,"SELECT 1 WHERE (SELECT count(*) FROM frames)=440 AND (SELECT count(*) FROM docs)=100000");
+    require(sqlite3_step(check.get())==SQLITE_ROW,"rollback and count");
+    check.reset();
+    db.reset();
+    require(tmp.remove(),"bench cleanup");
+    return data;
+}

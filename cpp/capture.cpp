@@ -25,7 +25,7 @@ struct Apartment {
 };
 }
 
-void captureSeries(quintptr id, const FrameHandler& consume) {
+void captureSeries(quintptr id, const FrameHandler& consume, int count, QJsonObject* stats) {
     QElapsedTimer timer;
     timer.start();
     Apartment apartment;
@@ -37,6 +37,7 @@ void captureSeries(quintptr id, const FrameHandler& consume) {
     auto factory = get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
     GraphicsCaptureItem item{nullptr};
     check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
+    if(stats) stats->insert("target_ms",timer.elapsed());
     com_ptr<ID3D11Device> gpu;
     com_ptr<ID3D11DeviceContext> context;
     check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
@@ -44,18 +45,29 @@ void captureSeries(quintptr id, const FrameHandler& consume) {
         gpu.put(), nullptr, context.put()));
     com_ptr<::IInspectable> inspectable;
     check_hresult(CreateDirect3D11DeviceFromDXGIDevice(gpu.as<IDXGIDevice>().get(), inspectable.put()));
+    if(stats) stats->insert("device_ready_ms",timer.elapsed());
     auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         inspectable.as<Direct3D11::IDirect3DDevice>(), DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
     auto session = pool.CreateCaptureSession(item);
     session.IsCursorCaptureEnabled(false);
+    auto ready = std::make_shared<handle>(CreateEventW(nullptr,FALSE,FALSE,nullptr));
+    require(bool(*ready),"frame event");
+    auto revoke = pool.FrameArrived(auto_revoke,[ready](auto const&,auto const&){ SetEvent(ready->get()); });
     session.StartCapture();
+    if(stats) stats->insert("session_ready_ms",timer.elapsed());
     com_ptr<ID3D11Texture2D> staging;
-    for (int n=0; n<10; ++n) {
+    for (int n=0; n<count; ++n) {
         Direct3D11CaptureFrame frame{nullptr};
-        for (int i=0; i<300 && !frame; ++i) {
-            Sleep(10);
-            frame = pool.TryGetNextFrame();
+        auto deadline=GetTickCount64()+(n==0?6000:3000);
+        while (!(frame=pool.TryGetNextFrame())) {
+            auto now=GetTickCount64();
+            require(IsWindowVisible(hwnd) && !IsIconic(hwnd),"hidden target");
+            require(now<deadline,"frame wait");
+            auto wait=WaitForSingleObject(ready->get(),DWORD(std::min<ULONGLONG>(250,deadline-now)));
+            require(wait==WAIT_TIMEOUT || wait==WAIT_OBJECT_0,"event error");
         }
+        require(IsWindowVisible(hwnd) && !IsIconic(hwnd),"hidden target");
+        if(n==0 && stats) stats->insert("arrived_ms",timer.elapsed());
         require(bool(frame), "WGC timeout");
         auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
         com_ptr<ID3D11Texture2D> src;
@@ -79,6 +91,7 @@ void captureSeries(quintptr id, const FrameHandler& consume) {
         timer.restart();
     }
     session.Close();
+    revoke.revoke();
     pool.Close();
 }
 

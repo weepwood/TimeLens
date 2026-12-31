@@ -25,9 +25,10 @@ static QByteArray maskAndHash(QImage& image) {
         image.sizeInBytes()),QCryptographicHash::Sha256);
 }
 
-static QJsonObject run(quintptr id) {
+static QJsonObject run(quintptr id, QByteArray mode) {
     QJsonObject result;
     try {
+        if(mode=="--compare" || mode=="--stress") return benchmark(id,mode=="--compare");
         QElapsedTimer timer;
         QImage image;
         QByteArray digest;
@@ -45,7 +46,7 @@ static QJsonObject run(quintptr id) {
                 require(hash==digest, "duplicate WGC frame");
                 warm.append(ms);
             }
-        });
+        },10,&result);
         require(warm.size()==9, "warm sample count");
         std::sort(warm.begin(),warm.end());
         result["warm_median_ms"] = warm[4];
@@ -75,6 +76,7 @@ static QJsonObject run(quintptr id) {
     return result;
 }
 
+int timelineTest(QGuiApplication&);
 int main(int argc, char** argv) {
     if(argc==2 && QByteArray(argv[1])=="--vault") {
         QCoreApplication app(argc,argv);
@@ -87,17 +89,23 @@ int main(int argc, char** argv) {
     }
     UINT32 length = 0;
     bool packaged = GetCurrentPackageFullName(&length,nullptr)==ERROR_INSUFFICIENT_BUFFER;
-    if (!packaged && (argc!=2 || QByteArray(argv[1])!="--probe")) {
-        qInfo() << "Use --vault or --probe (captures only its own synthetic window)";
+    QByteArray mode=argc==2?argv[1]:"";
+    if (!packaged && mode!="--compare" && mode!="--stress" && mode!="--probe" && mode!="--scroll" && mode!="--compat") {
+        qInfo() << "Use --vault, --probe, --compat, --scroll, --stress or --compare (captures only its own synthetic window)";
         return 2;
     }
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     QGuiApplication app(argc,argv);
+    if(mode=="--scroll") return timelineTest(app);
     QQmlApplicationEngine engine;
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty()) return 2;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if (!window) return 2;
+    if(mode=="--compare") {
+        window->raise();
+        window->requestActivate();
+    }
     std::future<QJsonObject> task;
     QTimer poll;
     QJsonObject info{{"qt",qVersion()},{"packaged",packaged}};
@@ -116,10 +124,29 @@ int main(int argc, char** argv) {
         }
         app.exit(report.value("pass").toBool()?0:1);
     };
+    int visibilityPhase=0;
     int step = 0;
     QObject::connect(&poll,&QTimer::timeout,&app,[&] {
         if(task.valid()) {
             if(task.wait_for(std::chrono::seconds(0))==std::future_status::ready) finish(task.get());
+            return;
+        }
+        if(mode=="--compat" && visibilityPhase<3) {
+            if(visibilityPhase==0) window->showMinimized();
+            else {
+                const auto id=quintptr(window->winId());
+                bool rejected=std::async(std::launch::async,[id]{
+                    try { captureSeries(id,[](QImage,qint64){},1); }
+                    catch(const std::runtime_error& e) {return QByteArray(e.what())=="fixture only";}
+                    catch(...) {}
+                    return false;
+                }).get();
+                if(!rejected) {finish({{"error","visibility gate"}});return;}
+                info[visibilityPhase==1?"minimized_rejected":"hidden_rejected"]=true;
+                if(visibilityPhase==1) window->hide();
+                else window->showNormal();
+            }
+            ++visibilityPhase;
             return;
         }
         const int targets[]={0,50000,99999};
@@ -135,7 +162,7 @@ int main(int argc, char** argv) {
         if(++step<3) QMetaObject::invokeMethod(window,"jump",Q_ARG(int,targets[step]));
         else {
             info["rows"]=100000;
-            task=std::async(std::launch::async,run,quintptr(window->winId()));
+            task=std::async(std::launch::async,run,quintptr(window->winId()),mode);
             poll.setInterval(25);
         }
     });

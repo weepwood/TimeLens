@@ -1,4 +1,27 @@
-# TimeLens · Windows Qt M0
+# TimeLens · Windows C++ / Qt
+
+[Windows M0b 与 M1 验收报告](WINDOWS-M0B.md) · [开发方案](PLAN.md)
+
+## M1 控制台
+
+以下 M0 的构建命令同时生成 TimeLens.exe 和 TimeLens.Recorder.exe。将 Qt bin 加入 PATH 后运行前者。两个程序放在同一目录。子进程仅演练控制，未连接截图模块。可用 --self-test 执行暂停及崩溃重连回归。--preview 将当前自有 QML 窗口导出到程序旁的 preview.png 并退出。部署时对桌面程序运行 windeployqt --release --qmldir desktop，保留 VC++ 运行库并审核许可。
+
+## M0b 复测
+
+使用下方构建步骤之后，在 cpp 下执行。压力测试和对照会显示自有测试窗，期间请保持其可见。对照脚本仅激活它创建的窗口。Go 需要原项目的 Go 版本、CGO_ENABLED=1、兼容的 C 编译器与 .NET 9 Windows 桌面运行时及 SDK。构建脚本只复制源码到构建目录，不改原版。建议用独立的基准目录，避免混用调试过的 DLL。
+
+~~~powershell
+$b = '../build/qt-m0'
+& "$b/TimeLensM0.exe" --stress
+& "$b/TimeLensM0.exe" --scroll
+& "$b/TimeLensM0.exe" --compat
+./bench/cold.ps1 $b
+./bench/build-go.ps1 $b
+$results = ./bench/compare.ps1 $b
+python bench/summary.py $results
+~~~
+
+## M0 基础探针
 
 [项目开发方案](PLAN.md) · [本机验收记录](RESULTS.md)
 
