@@ -1,5 +1,7 @@
 # TimeLens · Windows C++ / Qt
 
+> [AI 接手指南](../AI_HANDOFF.md) · [未完成任务](BACKLOG.md) · 交接复测 4/5，缩略图用例失败，见 B1。
+
 [Windows M0b 与 M1 验收报告](WINDOWS-M0B.md) · [开发方案](PLAN.md)
 
 ## M1 控制台

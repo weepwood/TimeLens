@@ -1,0 +1,18 @@
+[
+  {
+    "decoded": 115,
+    "frames": 600,
+    "max_ms": 2559.8369,
+    "p50_ms": 16.6738,
+    "p95_ms": 17.0737,
+    "pass": false
+  },
+  {
+    "decoded": 13,
+    "frames": 600,
+    "max_ms": 22.396,
+    "p50_ms": 16.6706,
+    "p95_ms": 17.2965,
+    "pass": false
+  }
+]

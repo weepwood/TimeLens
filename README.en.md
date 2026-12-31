@@ -1,5 +1,9 @@
 # TimeLens
 
+> **Windows C++ / Qt M1.1 developer preview** · [Handoff](AI_HANDOFF.md) · [Open work](cpp/BACKLOG.md) · [Build](cpp/README.md)
+>
+> The Qt desktop exercises controls only. The thumbnail test failed during handoff. The guide below describes Go M2.
+
 [简体中文](README.md) · [Windows preview](https://github.com/weepwood/TimeLens/releases) · [Privacy and security](SECURITY.md)
 
 TimeLens is a local Windows timeline for finding things you saw earlier. It tracks foreground intervals for apps you choose. With separate permission, it can save window snapshots and index their text using Windows OCR.
