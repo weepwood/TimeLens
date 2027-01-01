@@ -26,6 +26,9 @@ void Session::pause(QString why) {
     clearFocus();
     approved.clear();
     digest.clear();
+    // Never wait on a driver while acknowledging pause. The last async
+    // capture drops its references at settle(), before busy becomes false.
+    if(!task.valid())releaseWindowBindings();
     reason=why;
 }
 bool Session::allowed()const{
@@ -91,7 +94,8 @@ void Session::settle() {
         return;
     }
     auto result=task.get();
-    if(!running || currentEpoch!=taskEpoch || !permitted(taskEpoch,privacy::Snapshot))return;
+    if(!running){releaseWindowBindings();return;}
+    if(currentEpoch!=taskEpoch || !permitted(taskEpoch,privacy::Snapshot))return;
     visit.frame=now()+(owner.fixturePid?550:5000);
     if(result.status!=Outcome::Ready) {
         ++dropped;
@@ -132,7 +136,7 @@ void Session::pollCapture(){
              return !expires.expired(now()) && who.permits() && (who.fixturePid || !idle()) && fileDigest(path)==hash;
          }};
     reason="processing";
-    task=std::async(std::launch::async,[ticket,prior=previous](){
+    task=capture.submit([ticket,prior=previous](){
         return grab(ticket,prior);
     });
 }

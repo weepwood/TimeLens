@@ -7,9 +7,28 @@ Item {
     property alias query: search.text
     property string program: ""
     property int offset: -1
+    property int hour: -1
+    property int speedIndex: 0
+    readonly property var speeds: [1,1.5,2,0.5]
+    readonly property bool dayOpen: offset>=0 && !expanded && !host.offline
+    readonly property int topOfResults: dayOpen ? 208 : 146
+    function selectDay(value) {
+        offset=value
+        hour=-1
+        apply()
+    }
+    function selectHour(value) {
+        hour=hour===value ? -1 : value
+        apply()
+    }
+    function clock(h) { return (h<10?"0":"")+h+":00" }
     property bool pictures: false
     property bool expanded: false
     property bool playing: false
+    property int pendingTurn: 0
+    property bool resumeOnTurn: false
+    readonly property bool earlier: viewing && (index+1<rows.length || library.more)
+    readonly property bool later: viewing && (index>0 || library.page>1)
     property bool reading: false
     property bool following: true
     property int index: 0
@@ -41,11 +60,14 @@ Item {
         stop()
         program=""
         offset=-1
+        hour=-1
         pictures=false
         search.clear()
         apply()
     }
     function stop() {
+        pendingTurn=0
+        resumeOnTurn=false
         playing=false
         reading=false
         expanded=false
@@ -57,7 +79,7 @@ Item {
         selectedId=0
         following=true
         stop()
-        library.filter(query,host.favorites,pictures,offset,program)
+        library.filter(query,host.favorites,pictures,offset,program,hour)
         if (rows.length) select(0)
     }
     function select(i,automatic) {
@@ -73,9 +95,22 @@ Item {
         }
         if (!automatic && !search.activeFocus) tl.forceActiveFocus()
     }
+    function turn(delta,resume) {
+        if (pendingTurn || library.loading || !rows.length) return
+        if (delta>0 ? !library.more : library.page<=1) { playing=false; return }
+        pendingTurn=delta
+        resumeOnTurn=!!resume
+        playing=false
+        following=false
+        reading=false
+        library.showText(0)
+        if (delta>0) library.older()
+        else library.newer()
+    }
     function move(delta) {
         if (!rows.length) return
-        select((index+delta+rows.length)%rows.length)
+        if (index+delta<0 || index+delta>=rows.length) turn(delta,false)
+        else select(index+delta)
     }
     function toggleExpanded() {
         playing=false
@@ -96,7 +131,7 @@ Item {
     function testHit() { return reading && paper.selection==="山野" }
     function togglePlay() {
         if (playing) { playing=false; return }
-        if (index===0) select(rows.length-1)
+        if (index===0 && library.page===1) select(rows.length-1)
         if (reading) library.showText(0)
         reading=false
         following=false
@@ -114,10 +149,18 @@ Item {
     }
     onRowsChanged: {
         if (!rows.length) {
-            stop()
+            if (!pendingTurn || host.offline || !visible) stop()
             selectedId=0
             index=0
             fullId=0
+            return
+        }
+        if (pendingTurn) {
+            const destination=pendingTurn>0 ? 0 : rows.length-1
+            pendingTurn=0
+            select(destination,true)
+            playing=resumeOnTurn
+            resumeOnTurn=false
             return
         }
         let i=following && !reading && !expanded ? 0 : rows.findIndex(r => r.id===selectedId)
@@ -129,12 +172,19 @@ Item {
         }
         if (selectedId!==rows[i].id || index!==i) select(i,true)
     }
+    Connections {
+        target: library
+        function onStatusChanged() {
+            if (tl.pendingTurn && !library.loading && library.error) tl.stop()
+        }
+    }
     Timer { id: detailTimer; interval: 75; onTriggered: tl.fullId=tl.current.picture ? tl.current.id : 0 }
     Timer {
-        interval: 2600; repeat: true; running: tl.playing && tl.visible
+        interval: Math.round(2600/tl.speeds[tl.speedIndex]); repeat: true; running: tl.playing && tl.visible
         onTriggered: {
             if (tl.index>0) tl.select(tl.index-1,true)
-            if (tl.index===0) tl.playing=false
+            else if (library.page>1) { tl.turn(-1,true); return }
+            if (tl.index===0 && library.page===1) tl.playing=false
         }
     }
     Shortcut {
@@ -144,6 +194,13 @@ Item {
     Shortcut { sequence: "Ctrl+="; enabled: tl.canSeek && tl.showZoom; onActivated: tl.zoomBy(1.25) }
     Shortcut { sequence: "Ctrl+-"; enabled: tl.canSeek && tl.showZoom; onActivated: tl.zoomBy(.8) }
     Shortcut { sequence: "Ctrl+0"; enabled: tl.canSeek && tl.showZoom; onActivated: photo.fitWindow() }
+    Keys.onSpacePressed: event => {
+        if (tl.activeFocus && tl.canSeek && !tl.reading && !tl.expanded && (tl.rows.length>1 || library.page>1)) {
+            if (!event.isAutoRepeat) tl.togglePlay()
+        } else event.accepted=false
+    }
+    Shortcut { sequence: "Home"; enabled: tl.canSeek; onActivated: tl.select(0) }
+    Shortcut { sequence: "End"; enabled: tl.canSeek; onActivated: tl.select(tl.rows.length-1) }
     Shortcut { sequence: "Left"; enabled: tl.canSeek; onActivated: tl.move(1) }
     Shortcut { sequence: "Right"; enabled: tl.canSeek; onActivated: tl.move(-1) }
     Shortcut {
@@ -185,7 +242,7 @@ Item {
         Row {
             spacing: 6
             Action {
-                glyph: "calendar"; label: tl.dayLabel(tl.offset); outline: true; typeSize: 13; padding: 12; height: 33
+                glyph: "calendar"; label: tl.dayLabel(tl.offset); outline: true; active: tl.offset>=0; typeSize: 13; padding: 12; height: 33
                 onClicked: dates.open()
                 Controls.Popup {
                     id: dates
@@ -198,7 +255,7 @@ Item {
                                 required property int index
                                 width: parent.width; height: 34; typeSize: 13; leftAligned: true
                                 label: tl.dayLabel(index-1); active: tl.offset===index-1
-                                onClicked: { dates.close(); tl.offset=index-1; tl.apply() }
+                                onClicked: { dates.close(); tl.selectDay(index-1) }
                             }
                         }
                     }
@@ -236,7 +293,7 @@ Item {
         Row {
             anchors.right: parent.right; spacing: 6
             Action {
-                visible: tl.viewing && !tl.following && !tl.playing && library.page===1
+                visible: tl.viewing && !tl.following && !tl.playing && library.page===1 && (!tl.compact || !library.more)
                 label: "回到最新"; typeSize: 13; padding: 10; height: 33; ink: "#5045c4"
                 onClicked: { tl.stop(); tl.select(0) }
             }
@@ -249,8 +306,78 @@ Item {
         }
     }
 
+    Rectangle {
+        id: hours
+        visible: tl.dayOpen
+        width: parent.width; y: 141; height: 55; radius: 9; color: "#f7f8fc"
+        property int hoverHour: -1
+        readonly property int focusHour: hoverHour>=0 ? hoverHour : tl.hour
+        readonly property int maximum: Math.max(1,...library.hours)
+        readonly property int total: Array.from(library.hours).reduce((n,x)=>n+x,0)
+        onVisibleChanged: if (!visible) hoverHour=-1
+        Action {
+            x: 8; anchors.verticalCenter: parent.verticalCenter; height: 32; width: 74
+            label: tl.hour<0 ? "全天" : "返回全天"
+            active: tl.hour<0; typeSize: 12; hint: "查看全天的匹配记录"
+            onClicked: tl.selectHour(-1)
+        }
+        Row {
+            x: 96; width: parent.width-228; height: parent.height
+            Repeater {
+                model: 24
+                Item {
+                    id: column
+                    required property int index
+                    width: parent.width/24; height: parent.height
+                    readonly property int count: library.hours[index] || 0
+                    readonly property bool chosen: tl.hour===index
+                    readonly property bool hover: hours.hoverHour===index
+                    Rectangle {
+                        x: 2; width: parent.width-4; y: 32-height
+                        radius: 3; height: column.count ? 6+Math.round(18*Math.sqrt(column.count/hours.maximum)) : 3
+                        color: column.chosen || column.hover ? "#5448cb" : !column.count ? "#dfe2ee" :
+                               tl.hour>=0 ? "#c4c0eb" : "#8b82e1"
+                    }
+                    Txt {
+                        y: 34; font.pixelSize: 10; anchors.horizontalCenter: parent.horizontalCenter
+                        text: column.index%3===0 || column.chosen ? (column.index<10?"0":"")+column.index : ""
+                        color: column.chosen ? "#5145bb" : "#656b85"; font.bold: column.chosen
+                    }
+                    HoverHandler {
+                        cursorShape: column.count || column.chosen ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onHoveredChanged: {
+                            if (hovered) hours.hoverHour=column.index
+                            else if (hours.hoverHour===column.index) hours.hoverHour=-1
+                        }
+                    }
+                    TapHandler { enabled: column.count || column.chosen; onTapped: tl.selectHour(column.index) }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: tl.clock(index)+" 起 "+count+" 条"
+                    Accessible.onPressAction: if (count || chosen) tl.selectHour(index)
+                    activeFocusOnTab: count>0
+                    Keys.onReturnPressed: tl.selectHour(index)
+                    Rectangle {
+                        anchors.fill: parent; anchors.margins: 1; radius: 4; color: "transparent"
+                        visible: column.activeFocus; border.color: "#6156cb"
+                    }
+                }
+            }
+        }
+        Column {
+            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Txt {
+                anchors.right: parent.right; font.pixelSize: 12; font.bold: true
+                text: hours.focusHour<0 ? "全天分布" : tl.clock(hours.focusHour)+" – "+tl.clock(hours.focusHour+1)
+            }
+            Txt {
+                anchors.right: parent.right; font.pixelSize: 11; quiet: true
+                text: library.loading ? "正在读取…" : (hours.focusHour<0 ? hours.total : (library.hours[hours.focusHour] || 0))+" 条匹配"
+            }
+        }
+    }
     Item {
-        y: 80; width: parent.width; height: parent.height-y; visible: !tl.viewing
+        y: tl.filtered ? tl.topOfResults : 80; width: parent.width; height: parent.height-y; visible: !tl.viewing
         Column {
             width: parent.width; spacing: 15; anchors.verticalCenter: parent.verticalCenter
             visible: !tl.firstRun && !tl.host.offline
@@ -347,7 +474,7 @@ Item {
 
     Item {
         id: viewer
-        y: tl.expanded ? 16 : 146
+        y: tl.expanded ? 16 : tl.topOfResults
         width: parent.width - (tl.expanded ? 0 : tl.compact ? 220 : 268)
         height: parent.height-y-(tl.expanded ? 8 : 132)
         visible: tl.viewing
@@ -438,7 +565,7 @@ Item {
             required property int index
             required property var modelData
             readonly property bool chosen: tl.index===index
-            width: list.width-6; height: Math.max(62,Math.min(74,(list.height-24)/7)); radius: 10
+            width: list.width-6; height: Math.max(56,Math.min(74,(list.height-24)/7)); radius: 10
             color: chosen ? "#f0efff" : onRow.hovered ? "#f6f7fb" : "white"; border.color: chosen ? "#dad7fa" : "transparent"
             AppMark { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 31; appName: row.modelData.app }
             Txt {
@@ -467,15 +594,21 @@ Item {
         y: parent.height-123; height: 120; width: parent.width
         visible: tl.viewing && !tl.expanded
         Rectangle { width: parent.width; height: 1; color: "#e7e9f1" }
+        Action {
+            visible: tl.rows.length>1 || library.page>1; x: 15; y: 75; height: 28; width: 88; typeSize: 12
+            label: tl.speeds[tl.speedIndex]+"× 回放"; hint: "切换回放速度"
+            ink: tl.speedIndex ? "#5145bb" : "#626981"
+            onClicked: { tl.speedIndex=(tl.speedIndex+1)%tl.speeds.length; tl.forceActiveFocus() }
+        }
         Row {
-            y: 36; spacing: 4
-            Action { y: 3; glyph: "prev"; hint: "更早一条  ←"; enabled: tl.rows.length>1; onClicked: tl.move(1) }
+            y: tl.rows.length>1 || library.page>1 ? 24 : 36; spacing: 4
+            Action { y: 3; glyph: "prev"; hint: "更早一条  ←"; enabled: tl.earlier; onClicked: tl.move(1) }
             Action {
                 width: 42; height: 42; radius: 21; glyph: tl.playing ? "pause" : "play"
-                hint: tl.playing ? "暂停回放" : "按时间回放本页"; enabled: tl.rows.length>1
-                filled: true; solid: !tl.playing; onClicked: tl.togglePlay()
+                hint: tl.playing ? "暂停回放" : "按时间回放至最新"; enabled: tl.rows.length>1 || library.page>1
+                filled: true; solid: !tl.playing; onClicked: {tl.forceActiveFocus(); tl.togglePlay()}
             }
-            Action { y: 3; glyph: "next"; hint: "更晚一条  →"; enabled: tl.rows.length>1; onClicked: tl.move(-1) }
+            Action { y: 3; glyph: "next"; hint: "更晚一条  →"; enabled: tl.later; onClicked: tl.move(-1) }
         }
         ListView {
             id: strip

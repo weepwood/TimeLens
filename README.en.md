@@ -1,8 +1,8 @@
 # TimeLens
 
-**Windows C++ / Qt M2 local preview** · [Build](cpp/README.md) · [Usage](cpp/M2.md) · [Validation](cpp/VALIDATION.md)
+**Windows C++ / Qt M2.1 local preview** · [Build](cpp/README.md) · [Usage](cpp/M2.md) · [Validation](cpp/M2.1.md)
 
-Starts paused and denies every app by default. Choose activity only or opt in to masked window snapshots with local OCR. Try the isolated demo first. The timeline supports keyword, date and app filters, zoom, replay and deletion. Use only non-sensitive test material. Browser support and macOS are deferred.
+Starts paused and denies every app by default. Choose activity only or opt in to masked window snapshots with local OCR. Try the isolated demo first. The timeline supports keyword, date, hour and app filters, zoom, cross-page replay and deletion. Use only non-sensitive test material. Browser support and macOS are deferred.
 
 ![Synthetic Qt timeline](cpp/docs/timeline.png)
 

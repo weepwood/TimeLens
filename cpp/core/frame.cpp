@@ -18,6 +18,12 @@ Fingerprint fingerprint(const QImage& image) {
                        .convertToFormat(QImage::Format_RGB888);
     if(!blocks.isNull())
         fp.blocks=QByteArray(reinterpret_cast<const char*>(blocks.constBits()),blocks.sizeInBytes());
+    // The coarse grid can average out a small badge or a changed chart point.
+    // Keep a second in-memory scale, always derived from already masked pixels.
+    auto fine=image.scaled(192,108,Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
+                   .convertToFormat(QImage::Format_RGB888);
+    if(!fine.isNull())
+        fp.details=QByteArray(reinterpret_cast<const char*>(fine.constBits()),fine.sizeInBytes());
     return fp;
 }
 bool nearDuplicate(const Fingerprint& a,const Fingerprint& b) {
@@ -29,7 +35,13 @@ bool nearDuplicate(const Fingerprint& a,const Fingerprint& b) {
         if(diff>36 || (diff>8 && ++changes>15))return false;
         total+=diff;
     }
-    return total<64*36;
+    if(total>=64*36 || a.details.size()!=192*108*3 || a.details.size()!=b.details.size())return false;
+    int local=0;
+    for(qsizetype i=0;i<a.details.size();++i) {
+        int diff=qAbs(int(uchar(a.details[i]))-int(uchar(b.details[i])));
+        if(diff>=32 || (diff>=12 && ++local>5))return false;
+    }
+    return true;
 }
 
 namespace {

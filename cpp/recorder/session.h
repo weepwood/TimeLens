@@ -1,5 +1,6 @@
 #pragma once
 #include "core/history.h"
+#include "core/capture_thread.h"
 #include "monitor.h"
 #include "timing.h"
 #include <future>
@@ -30,6 +31,7 @@ class Session {
     Schedule visit;
     Limit limit;
     privacy::Rule selected;
+    CaptureThread capture;
     std::future<Result> task;
     quint64 taskEpoch=0,taskAt=0;
     qint64 taskWall=0;

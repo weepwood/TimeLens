@@ -154,9 +154,23 @@ Window {
     // Self-test and preview invoke the same handlers as the normal buttons.
     function exercise(step) {
         switch(step) {
+        case "day": case "preview-day": timeline.selectDay(0); return true
+        case "hour": case "preview-hour": timeline.selectHour(9); return true
+        case "playPair":
+            if (timeline.rows.length!==2) return false
+            timeline.speedIndex=2
+            timeline.togglePlay()
+            return timeline.playing && timeline.index===1
+        case "playedPair": return !timeline.playing && timeline.index===0
+        case "olderBoundary": timeline.select(timeline.rows.length-1); timeline.move(1); return true
+        case "newerBoundary": timeline.select(0); timeline.move(-1); return true
+        case "resumeBoundary": timeline.select(0); timeline.speedIndex=2; timeline.togglePlay(); return true
+        case "resumed": return timeline.playing && timeline.selectedId===58
+        case "halt": timeline.stop(); return !timeline.playing
         case "apps": library.readApplications(); return true
         case "oneApp": timeline.program="Code.exe"; timeline.apply(); return true
         case "allApps": timeline.reset(); return true
+        case "wideQuery": timeline.query="ＡＬＰＩＮＥ"; return true
         case "begin": timeline.query = "山野"; return true
         case "move":
             timeline.select(1)

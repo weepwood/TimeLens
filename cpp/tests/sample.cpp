@@ -163,7 +163,7 @@ void verifyDesktop(Sheet& sheet,Channel& peer,const QString& dir,History& reader
 }
 // A short resource trend from the dedicated child only. A focus change aborts
 // the run. These counters are never part of the normal recording protocol.
-int soak(Sheet& sheet) {
+int soak(Sheet& sheet,int cycles) {
     QTemporaryDir tmp(QDir::tempPath()+"/TimeLens-fixture-XXXXXX");
     insist(tmp.isValid(),"isolated soak directory");
     auto hwnd=HWND(sheet.winId());
@@ -181,7 +181,7 @@ int soak(Sheet& sheet) {
     QElapsedTimer total;total.start();
     {
         History reader(tmp.path(),History::Access::ReadOnly);
-        for(int cycle=0;cycle<6;++cycle) {
+        for(int cycle=0;cycle<cycles;++cycle) {
             insist(peer.begin(fileDigest(path)) && until([&]{return peer.state()=="running";}),"cycle start");
             for(int i=0;i<5;++i) {
                 int n=cycle*5+i+1;
@@ -193,7 +193,8 @@ int soak(Sheet& sheet) {
                     GetForegroundWindow()!=hwnd || peer.state()!="running";},13000),"capture timeout");
                 insist(GetForegroundWindow()==hwnd && peer.state()=="running","foreground unavailable");
                 auto saved=reader.list("",false,true);
-                insist(saved.size()==n,"unexpected photo count");
+                insist(saved.size()==qMin(n,History::PageSize+1) &&
+                       reader.count()==n+cycle+1,"unexpected photo count");
                 auto id=saved.first().toMap()["id"].toLongLong();
                 for(bool thumb:{false,true}) {
                     auto img=QImage::fromData(reader.image(id,thumb));
@@ -208,11 +209,28 @@ int soak(Sheet& sheet) {
                 samples.append(QJsonObject{{"n",n},{"observed_ms",timer.elapsed()},{"handles",int(handles)},
                     {"working_set",qint64(memory.WorkingSetSize)},{"peak",qint64(memory.PeakWorkingSetSize)}});
             }
-            peer.pause();
+            if(cycles>6) {
+                sheet.shielded=1234;
+                sheet.repaint();
+                insist(until([&]{return peer.info()["reason"]=="duplicate";}),"masked dedup regression");
+                sheet.secret=true;
+                sheet.repaint();
+                insist(until([&]{return peer.info()["reason"]=="sensitive";}),"sensitive frame");
+                insist(peer.info()["shots"].toInt()==5 && reader.list("PASSWORD",false,true).isEmpty(),
+                       "secret was saved");
+                sheet.secret=false;
+                sheet.repaint();
+            }
+            if(cycles>6 && cycle%2) {
+                insist(privacy::write(path,{{identity,privacy::Denied}}),"withdraw");
+                insist(until([&]{return peer.state()=="paused" && peer.info()["reason"]=="policy";}),"revocation");
+                insist(privacy::write(path,{{identity,privacy::Snapshot,{QRectF(0,.73,1,.27)}}}),"restore isolated rules");
+            } else peer.pause();
             insist(until([&]{return peer.state()=="paused" && !peer.busy();}),"soak pause");
             const auto count=reader.count();
             waitMs(270);
-            insist(count==reader.count(),"late write");
+            insist(count==reader.count() && count==6*(cycle+1),"late write");
+            if(cycles>6)qInfo()<<"verified cycle"<<cycle+1<<samples.last().toObject()["handles"].toInt();
         }
         peer.erase(0,"clear");
         insist(until([&]{return peer.state()=="paused" && reader.count()==0;}),"soak clear");
@@ -220,9 +238,14 @@ int soak(Sheet& sheet) {
     const auto elapsed=total.elapsed();
     peer.shutdown();
     insist(tmp.remove(),"soak cleanup");
-    QJsonObject data{{"frames",samples},{"elapsed_ms",elapsed},{"cycles",6},{"dpi",int(GetDpiForWindow(hwnd))},
+    QJsonObject data{{"frames",samples},{"elapsed_ms",elapsed},{"cycles",cycles},{"dpi",int(GetDpiForWindow(hwnd))},
         {"fixture",true},{"qt",qVersion()},{"cleanup",true}};
     qInfo().noquote()<<QJsonDocument(data).toJson(QJsonDocument::Compact);
+    if(cycles>6) {
+        int first=samples.at(24).toObject()["handles"].toInt();
+        int last=samples.last().toObject()["handles"].toInt();
+        insist(last-first<40,"sustained handle drift");
+    }
     return 0;
 }
 int verify(Sheet& sheet) {
@@ -373,7 +396,8 @@ int main(int argc,char** argv) {
     QApplication app(argc,argv);
     // Only the separate test package can opt into verification without a CLI argument.
     const bool packagedTest=packageIdentity().startsWith("TimeLens.RecorderCheck_");
-    const bool repeat=app.arguments().contains("--soak") && !packagedTest;
+    const bool extended=app.arguments().contains("--endurance") && !packagedTest;
+    const bool repeat=(app.arguments().contains("--soak") && !packagedTest) || extended;
     const bool test=app.arguments().contains("--verify") || packagedTest || repeat;
     Sheet sheet(test);
     sheet.show();
@@ -382,7 +406,7 @@ int main(int argc,char** argv) {
         QTimer::singleShot(400,&app,[&]{
             int code=2;
             QString step="unexpected";
-            try {code=repeat?soak(sheet):verify(sheet);step="done";}
+            try {code=repeat?soak(sheet,extended?60:6):verify(sheet);step="done";}
             catch(const std::exception& e){qCritical()<<"Failed:"<<e.what();step=e.what();code=1;}
             catch(...){qCritical()<<"Fixture exception";}
             if(packagedTest)try {

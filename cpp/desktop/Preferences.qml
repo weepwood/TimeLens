@@ -17,7 +17,7 @@ Item {
         Txt { y: 11; x: 152; width: parent.width - x; text: parent.value; horizontalAlignment: Text.AlignRight; quiet: true }
         Rectangle { width: parent.width; height: 1; y: parent.height-1; color: "#eceef4" }
     }
-    Txt { anchors.right: parent.right; y: 32; quiet: true; font.pixelSize: 13; text: "Windows    /    Qt    /    M2 预览版" }
+    Txt { anchors.right: parent.right; y: 32; quiet: true; font.pixelSize: 13; text: "Windows    /    Qt    /    M2.1 预览版" }
     Flickable {
         y: 80; width: parent.width; height: parent.height-y
         contentHeight: column.implicitHeight+54; clip: true; boundsBehavior: Flickable.StopAtBounds
@@ -60,7 +60,14 @@ Item {
                 Action { enabled: root.canDelete; label: "清空全部记录"; danger: true; outline: true; onClicked: root.host.ask("clear") }
             }
             Item { width: parent.width; height: 34 }
-            Rectangle { width: parent.width; height: 1; color: "#e9ebf2" }
+            BlockTitle { text: "查找与回放"; height: 38 }
+            Setting { name: "搜索"; value: "Ctrl+F 搜索应用或文字，多个关键词用空格分隔" }
+            Setting { name: "按时间定位"; value: "选择日期后点小时分布图，点同一时段可返回全天" }
+            Setting { name: "浏览"; value: "← → 切换记录，Home 和 End 跳转到本页两端" }
+            Setting { name: "回放"; value: "选中记录后按空格播放或暂停，点倍速切换快慢" }
+            Setting { name: "原图"; value: "双击放大，滚轮缩放，拖动平移，Ctrl+0 复位" }
+            Setting { name: "文字"; value: "F3 定位下一处匹配，Shift+F3 返回上一处" }
+            Item { width: parent.width; height: 16 }
             Item { width: parent.width; height: 20 }
             Row {
                 spacing: 12

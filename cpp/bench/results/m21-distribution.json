@@ -1,0 +1,126 @@
+{
+    "app_filter": {
+        "first": 0.8546,
+        "max": 1.2503,
+        "median": 0.6954,
+        "p95": 1.2394
+    },
+    "app_names": {
+        "first": 32.5792,
+        "max": 6.2644,
+        "median": 5.2427,
+        "p95": 6.2598
+    },
+    "by_app": {
+        "first": 4.4855,
+        "max": 3.0803,
+        "median": 1.9247,
+        "p95": 2.7894
+    },
+    "cleanup": true,
+    "clear_ms": 13151,
+    "clear_reopen": true,
+    "common_fts": {
+        "first": 4.5545,
+        "max": 2.0452,
+        "median": 1.6224,
+        "p95": 2.0192
+    },
+    "day_distribution": {
+        "first": 52.332,
+        "max": 39.9853,
+        "median": 28.8816,
+        "p95": 37.5967
+    },
+    "day_fts_distribution": {
+        "first": 45.6068,
+        "max": 42.5066,
+        "median": 29.472,
+        "p95": 38.9634
+    },
+    "deep_page": {
+        "first": 0.7508,
+        "max": 1.0609,
+        "median": 0.6134,
+        "p95": 0.9346
+    },
+    "delete_reopen": true,
+    "empty_pins": {
+        "first": 0.1224,
+        "max": 0.0363,
+        "median": 0.0186,
+        "p95": 0.0305
+    },
+    "empty_used_bytes": 667648,
+    "fts_miss": {
+        "first": 0.0594,
+        "max": 0.116,
+        "median": 0.0585,
+        "p95": 0.109
+    },
+    "hour_distribution": {
+        "first": 27.6991,
+        "max": 33.1789,
+        "median": 29.4547,
+        "p95": 32.0963
+    },
+    "image": {
+        "first": 1.8324,
+        "max": 1.9569,
+        "median": 1.725,
+        "p95": 1.8658
+    },
+    "insert_total_ms": 298026,
+    "iterations": 25,
+    "latest": {
+        "first": 1.4911,
+        "max": 0.9115,
+        "median": 0.6188,
+        "p95": 0.8415
+    },
+    "mixed": {
+        "first": 6.1278,
+        "max": 2.0545,
+        "median": 1.2719,
+        "p95": 1.7769
+    },
+    "peak_bytes": 112922624,
+    "qt": "6.10.3",
+    "rare_fts": {
+        "first": 9.7456,
+        "max": 3.2629,
+        "median": 2.6764,
+        "p95": 3.1352
+    },
+    "recent_ms": 1724,
+    "remove_ms": 78,
+    "reopen_ms": 112,
+    "rows": 100000,
+    "short_common": {
+        "first": 0.8619,
+        "max": 1.5442,
+        "median": 0.9297,
+        "p95": 1.445
+    },
+    "short_miss": {
+        "first": 0.0692,
+        "max": 0.1435,
+        "median": 0.0605,
+        "p95": 0.1333
+    },
+    "short_rare": {
+        "first": 0.6316,
+        "max": 0.2345,
+        "median": 0.1454,
+        "p95": 0.2332
+    },
+    "source": "synthetic 640x360, 32 reusable patterns, supplied mixed text",
+    "thumb": {
+        "first": 3.5935,
+        "max": 0.607,
+        "median": 0.469,
+        "p95": 0.5872
+    },
+    "units": "milliseconds",
+    "used_bytes": 495796224
+}

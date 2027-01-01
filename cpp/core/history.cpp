@@ -1,6 +1,7 @@
 #include "history.h"
 #include "protection.h"
 #include <QStorageInfo>
+#include <QTextBoundaryFinder>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -288,6 +289,48 @@ bool History::writable(qint64 extra)const{
 }
 qint64 History::count()const{return scalar(db,"SELECT count(*) FROM entries");}
 
+// Search compatibility-normalized text, while selecting entire graphemes
+// in the original plain text. No HTML or user-provided regular expressions.
+QVariantList History::textMatches(const QString& body,const QString& query) {
+    auto terms=normalize(query.left(128)).split(' ',Qt::SkipEmptyParts);
+    terms.removeDuplicates();
+    if(body.isEmpty() || body.size()>100000 || terms.isEmpty() || terms.size()>12)return {};
+    QString folded;
+    folded.reserve(body.size());
+    struct Offset {int start,end;};
+    QList<Offset> offsets;
+    offsets.reserve(body.size());
+    QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme,body);
+    qsizetype start=0;
+    for(auto end=boundaries.toNextBoundary();end>=0;end=boundaries.toNextBoundary()) {
+        if(end==start+1 && body[start].unicode()<128)folded+=body[start].toLower();
+        else folded+=body.mid(start,end-start).normalized(QString::NormalizationForm_KC).toCaseFolded();
+        while(offsets.size()<folded.size())offsets.append(Offset{int(start),int(end)});
+        start=end;
+    }
+    QList<qsizetype> positions;
+    for(const auto& term:terms)positions.append(folded.indexOf(term));
+    QVariantList result;
+    qsizetype cursor=0;
+    while(result.size()<512) {
+        qsizetype at=folded.size(),size=0;
+        for(qsizetype i=0;i<terms.size();++i) {
+            auto& next=positions[i];
+            if(next<0)continue;
+            if(next<cursor)next=folded.indexOf(terms[i],cursor);
+            if(next>=0 && (next<at || (next==at && terms[i].size()>size))) {
+                at=next;
+                size=terms[i].size();
+            }
+        }
+        if(!size)break;
+        cursor=at+size;
+        const auto end=offsets[cursor-1].end;
+        result.append(QVariantMap{{"start",offsets[at].start},{"end",end}});
+        while(cursor<offsets.size() && offsets[cursor].end==end)++cursor;
+    }
+    return result;
+}
 QStringList History::applications()const {
     Statement q(db,"SELECT DISTINCT app COLLATE NOCASE FROM entries ORDER BY app COLLATE NOCASE");
     QStringList apps;
@@ -295,10 +338,17 @@ QStringList History::applications()const {
     return apps;
 }
 QVariantList History::list(const QString& query,bool favorites,bool pictures,qint64 before,const QDate& day,
-                           const Guard& current,const QString& program)const {
+                           const Guard& current,const QString& program,int hour,QVariantList* distribution)const {
+    check(hour==-1 || (hour>=0 && hour<24 && day.isValid()));
+    if(distribution)distribution->clear();
     QString q=normalize(query.left(128));
     QStringList tokens=q.split(' ',Qt::SkipEmptyParts);
     check(tokens.size()<=12);
+    // Both the distribution and the result page must describe the same
+    // snapshot, even when the recorder commits or prunes a row in between.
+    const bool snapshot=day.isValid() && sqlite3_get_autocommit(db);
+    if(snapshot)exec(db,"BEGIN");
+    auto endRead=qScopeGuard([&]{if(snapshot)sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);});
     if(current)sqlite3_progress_handler(db,1000,[](void* data)->int{
         return (*static_cast<const Guard*>(data))() ? 0:1;
     },const_cast<Guard*>(&current));
@@ -307,23 +357,68 @@ QVariantList History::list(const QString& query,bool favorites,bool pictures,qin
     for(const auto& t:tokens)phrases<<("\""+indexed(t).replace("\"","\"\"")+"\"");
     // Keep the FTS cursor in rowid order. Sorting the joined table would read
     // every matching OCR record just to display the newest page.
-    QByteArray sql="SELECT e.id,app,stamp,until_ms,kind,pinned,";
-    if(phrases.isEmpty())sql+="substr(body,1,160) FROM entries e WHERE e.id<? ";
-    else sql+="body FROM docs CROSS JOIN entries e ON e.id=docs.rowid WHERE docs.rowid<? AND docs MATCH ? ";
-    if(day.isValid())sql+="AND stamp>=? AND stamp<? ";
-    if(!program.isEmpty())sql+="AND e.app=? COLLATE NOCASE ";
-    if(favorites)sql+="AND pinned=1 ";
-    if(pictures)sql+="AND kind=2 ";
-    sql+=phrases.isEmpty()?"ORDER BY e.id DESC LIMIT ?":"ORDER BY docs.rowid DESC LIMIT ?";
-    Statement statement(db,sql.constData());
-    int pos=1;
-    statement.bind(pos++,before>0?before:std::numeric_limits<qint64>::max());
-    if(!phrases.isEmpty())statement.bind(pos++,phrases.join(" AND "));
+    const bool fullText=!phrases.isEmpty();
+    QByteArray from=fullText ?
+        " FROM docs CROSS JOIN entries e ON e.id=docs.rowid WHERE docs MATCH ? " :
+        " FROM entries e WHERE 1 ";
+    qint64 low=0,high=0;
     if(day.isValid()) {
-        statement.bind(pos++,day.startOfDay().toMSecsSinceEpoch());
-        statement.bind(pos++,day.addDays(1).startOfDay().toMSecsSinceEpoch());
+        if(fullText) {
+            // Use the covering timestamp index to bound the FTS posting scan.
+            // Keep the timestamp comparison too: clock corrections can make
+            // IDs from different dates interleave.
+            Statement range(db,"SELECT min(id),max(id) FROM entries WHERE stamp>=? AND stamp<?");
+            range.bind(1,day.startOfDay().toMSecsSinceEpoch());
+            range.bind(2,day.addDays(1).startOfDay().toMSecsSinceEpoch());
+            check(range.row());
+            low=range.number(0);
+            high=range.number(1);
+            if(!high) {
+                if(distribution)*distribution=QVariantList(24,QVariant(0));
+                return {};
+            }
+            from+="AND docs.rowid>=? AND docs.rowid<=? ";
+        }
+        from+="AND stamp>=? AND stamp<? ";
     }
-    if(!program.isEmpty())statement.bind(pos++,program);
+    if(!program.isEmpty())from+="AND e.app=? COLLATE NOCASE ";
+    if(favorites)from+="AND pinned=1 ";
+    if(pictures)from+="AND kind=2 ";
+    const auto bindFilter=[&](Statement& stmt) {
+        int pos=1;
+        if(fullText)stmt.bind(pos++,phrases.join(" AND "));
+        if(day.isValid()) {
+            if(fullText){stmt.bind(pos++,low);stmt.bind(pos++,high);}
+            stmt.bind(pos++,day.startOfDay().toMSecsSinceEpoch());
+            stmt.bind(pos++,day.addDays(1).startOfDay().toMSecsSinceEpoch());
+        }
+        if(!program.isEmpty())stmt.bind(pos++,program);
+        return pos;
+    };
+    // Bucket by local wall time, combining both occurrences of a repeated hour.
+    // The overview covers all pages and deliberately excludes the hour selection.
+    const QByteArray bucket="CAST(strftime('%H',stamp/1000,'unixepoch','localtime') AS INTEGER)";
+    if(distribution && day.isValid()) {
+        auto summary="SELECT "+bucket+",count(*)"+from+"GROUP BY 1";
+        Statement overview(db,summary.constData());
+        bindFilter(overview);
+        QVariantList counts(24,QVariant(0));
+        while(overview.row()) {
+            auto h=overview.number(0);
+            check(h>=0 && h<24);
+            counts[h]=overview.number(1);
+        }
+        *distribution=std::move(counts);
+    }
+    QByteArray sql="SELECT e.id,app,stamp,until_ms,kind,pinned,";
+    sql+=fullText?"body":"substr(body,1,160)";
+    sql+=from;
+    if(hour>=0)sql+="AND "+bucket+"=? ";
+    sql+=fullText?"AND docs.rowid<? ORDER BY docs.rowid DESC LIMIT ?":"AND e.id<? ORDER BY e.id DESC LIMIT ?";
+    Statement statement(db,sql.constData());
+    int pos=bindFilter(statement);
+    if(hour>=0)statement.bind(pos++,hour);
+    statement.bind(pos++,before>0?before:std::numeric_limits<qint64>::max());
     statement.bind(pos++,PageSize+1);
     QVariantList rows;
     while(statement.row()) {

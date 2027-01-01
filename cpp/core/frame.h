@@ -8,6 +8,7 @@ namespace tl {
 struct Fingerprint {
     QByteArray pixels;
     QByteArray blocks;
+    QByteArray details;
     QByteArray text;
     QSize size;
 };
@@ -35,4 +36,5 @@ bool nearDuplicate(const Fingerprint&,const Fingerprint&);
 Result processImage(QImage image,const privacy::Masks& masks,const Fingerprint& previous,
                     const Guard& valid,const std::function<QString(const QImage&)>& recognize);
 Result grab(const Ticket& ticket,const Fingerprint& previous);
+void releaseWindowBindings();
 }

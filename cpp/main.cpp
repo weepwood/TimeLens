@@ -37,7 +37,7 @@ static QJsonObject run(quintptr id, QByteArray mode) {
             QImage bitmap;
             for(auto part:{"capture","ocr"}) {
                 QJsonArray counters;
-                for(int i=0;i<14;++i){
+                for(int i=0;i<(QByteArray(part)=="capture"?60:14);++i){
                     if(QByteArray(part)=="capture")captureSeries(id,[&](QImage image,qint64){
                         maskAndHash(image);bitmap=std::move(image);
                     },1);
@@ -48,6 +48,8 @@ static QJsonObject run(quintptr id, QByteArray mode) {
                     counters.append(int(handles));
                 }
                 result[part]=counters;
+                if(QByteArray(part)=="capture")
+                    require(counters.last().toInt()-counters.at(9).toInt()<25,"WGC handle drift");
             }
             result["pass"]=true;
             return result;
@@ -114,7 +116,7 @@ int main(int argc, char** argv) {
     bool packaged = GetCurrentPackageFullName(&length,nullptr)==ERROR_INSUFFICIENT_BUFFER;
     QByteArray mode=argc==2?argv[1]:"";
     if (!packaged && mode!="--resources" && mode!="--compare" && mode!="--stress" && mode!="--probe" && mode!="--scroll" && mode!="--compat") {
-        qInfo() << "Use --vault, --probe, --compat, --scroll, --stress or --compare (captures only its own synthetic window)";
+        qInfo() << "Use --vault, --probe, --resources, --compat, --scroll, --stress or --compare (captures only its own synthetic window)";
         return 2;
     }
     winrt::init_apartment(winrt::apartment_type::single_threaded);

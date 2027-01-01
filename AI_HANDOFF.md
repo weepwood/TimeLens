@@ -1,6 +1,6 @@
-# TimeLens · Windows C++ / Qt M2 交接
+# TimeLens · Windows C++ / Qt M2.1 交接
 
-当前开发线为 cpp/windows-m2-local。Go 代码和库独立保留，macOS 暂缓。请先读 [试用](cpp/M2.md)、[构建](cpp/README.md)、[测试证据](cpp/VALIDATION.md) 和 [待办](cpp/BACKLOG.md)。在本机 Windows 桌面运行 CTest。只使用测试卡和临时库，禁止把个人画面、授权文件、数据库及密钥写进仓库或日志。
+当前开发线为 cpp/windows-m2-local。Go 代码和库独立保留，macOS 暂缓。请先读 [试用](cpp/M2.md)、[构建](cpp/README.md)、[测试证据](cpp/M2.1.md) 和 [待办](cpp/BACKLOG.md)。在本机 Windows 桌面运行 CTest。只使用测试卡和临时库，禁止把个人画面、授权文件、数据库及密钥写进仓库或日志。
 
 ## 当前实现
 
@@ -12,7 +12,7 @@
 
 ## 接下来优先做
 
-1. 用 TimeLensM0.exe --resources 和 TimeLensSample.exe --soak 分离复测 WGC 句柄。复用 D3D11 设备后仍有增长，已设 2048 句柄的停止保护。检查帧池、事件、驱动释放与停止后趋势。不能用放松授权门槛、复用上一目标画面或忽略增长来通过测试。
+1. 读 [M2.1 结果](cpp/M2.1.md)，用 TimeLensM0.exe --resources、TimeLensSample.exe --endurance 和 binding_test.exe --marathon --many 在其他驱动上复测。保留 2048 句柄的停止保护。每个进程只测一次 WGC 能力，至多保留 8 个不含像素的绑定。每次采样仍创建独立会话，暂停清空绑定，禁止复用上一目标的画面。
 2. 补实际锁屏、休眠、远程切换、多屏混合 DPI、应用升级、低空间和缺语言包验证。当前消息注入仅覆盖本进程的隐藏消息窗口。记录首次失败和环境，避免对真实用户应用运行自动化。
-3. 补长时间高频采样资源曲线、拖动空白率和滚动去重误差。验证大库过期清理与 WAL 临时空间，完善按小时浏览和自定义时间段删除。
+3. 补长时间高频采样资源曲线、拖动空白率和滚动去重误差。验证大库过期清理与 WAL 临时空间，按小时浏览已接入，可继续完善自定义时间段删除。
 4. 正式分发前做干净虚机、签名、许可与更新回滚核查。本轮没有上传发布。浏览器、语义检索、旧数据导入和 macOS 另行安排。

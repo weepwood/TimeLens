@@ -1,0 +1,23 @@
+{
+  "closed_rejected": true,
+  "counts": [
+    {
+      "elapsed_ms": 10689,
+      "frame": 1,
+      "handles": 534,
+      "peak": 66428928,
+      "working_set": 66392064
+    },
+    {
+      "elapsed_ms": 65878,
+      "frame": 12,
+      "handles": 533,
+      "peak": 66564096,
+      "working_set": 66473984
+    }
+  ],
+  "elapsed_ms": 65879,
+  "frames": 12,
+  "pass": true,
+  "targets": 12
+}

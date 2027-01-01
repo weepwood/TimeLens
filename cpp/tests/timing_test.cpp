@@ -1,4 +1,5 @@
 #include "recorder/timing.h"
+#include "core/capture_thread.h"
 #include <QCoreApplication>
 #include <QDebug>
 using namespace tl;
@@ -7,6 +8,33 @@ int main(int argc,char**argv) {
     QCoreApplication app(argc,argv);
     CHECK(resourceBudget(true,2047) && !resourceBudget(true,2048));
     CHECK(!resourceBudget(false,1) && !resourceBudget(true,0));
+    {
+        CaptureThread capture;
+        const auto current=[] {return std::this_thread::get_id();};
+        const auto first=capture.submit(current).get();
+        CHECK(first!=current());
+        for(int i=0;i<1000;++i)CHECK(capture.submit(current).get()==first);
+        auto failed=capture.submit([]()->int{throw std::runtime_error("injected");});
+        bool caught=false;
+        try{failed.get();}catch(const std::runtime_error&){caught=true;}
+        CHECK(caught && capture.submit(current).get()==first);
+        // Hold a synthetic job, invalidate it, then release it. No native
+        // screenshot or real foreground window is involved.
+        std::promise<void> entered,resume;
+        std::atomic<bool> approved=true;
+        auto inFlight=capture.submit([&]{
+            entered.set_value();
+            resume.get_future().wait();
+            return approved.load();
+        });
+        entered.get_future().wait();
+        auto next=capture.submit(current);
+        bool bounded=false;
+        try{capture.submit(current);}catch(const std::logic_error&){bounded=true;}
+        approved=false;
+        resume.set_value();
+        CHECK(bounded && !inFlight.get() && next.get()==first);
+    }
     Limit limit;
     limit.set(1500,15);
     CHECK(limit.left(1500)==15 && !limit.expired(1500));

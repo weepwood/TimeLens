@@ -1,4 +1,6 @@
-# Windows Qt M2 · 本地验证记录
+# Windows Qt M2 · 原始本地验证记录
+
+**后续修复与新增测试见 [M2.1 报告](M2.1.md)**。下文保留首版数据。
 
 2027-01-01，Windows x64 10.0.26300，Qt 6.10.3，MSVC 19.52.37029，Ninja Release。新目录从 vcpkg manifest 和固定 SHA-256 归档配置构建。SQLCipher 4.22.0，SQLite 3.55.0，OpenSSL 3.5.10。命令见 [构建说明](README.md)。
 

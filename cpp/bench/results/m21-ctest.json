@@ -1,0 +1,174 @@
+{
+  "tests": [
+    {
+      "name": "vault",
+      "seconds": 0.48,
+      "pass": true
+    },
+    {
+      "name": "windows",
+      "seconds": 2.99,
+      "pass": true
+    },
+    {
+      "name": "control",
+      "seconds": 5.76,
+      "pass": true
+    },
+    {
+      "name": "page_replay",
+      "seconds": 3.16,
+      "pass": true
+    },
+    {
+      "name": "thumbnails",
+      "seconds": 11.44,
+      "pass": true
+    },
+    {
+      "name": "visibility",
+      "seconds": 4.23,
+      "pass": true
+    },
+    {
+      "name": "policy",
+      "seconds": 0.11,
+      "pass": true
+    },
+    {
+      "name": "slow_thumbnails",
+      "seconds": 21.3,
+      "pass": true
+    },
+    {
+      "name": "redaction",
+      "seconds": 0.87,
+      "pass": true
+    },
+    {
+      "name": "encrypted_history",
+      "seconds": 1.04,
+      "pass": true
+    },
+    {
+      "name": "protocol",
+      "seconds": 0.03,
+      "pass": true
+    },
+    {
+      "name": "session_limits",
+      "seconds": 0.47,
+      "pass": true
+    },
+    {
+      "name": "native_interruptions",
+      "seconds": 0.94,
+      "pass": true
+    },
+    {
+      "name": "database_recovery",
+      "seconds": 1.82,
+      "pass": true
+    },
+    {
+      "name": "binding_lifetime",
+      "seconds": 6.06,
+      "pass": true
+    },
+    {
+      "name": "capture_resources",
+      "seconds": 10.03,
+      "pass": true
+    },
+    {
+      "name": "live_fixture",
+      "seconds": 28.71,
+      "pass": true
+    }
+  ],
+  "native": {
+    "capture": [
+      709,
+      709,
+      709,
+      709,
+      707,
+      709,
+      709,
+      709,
+      707,
+      709,
+      709,
+      709,
+      709,
+      709,
+      711,
+      709,
+      711,
+      709,
+      709,
+      709,
+      711,
+      709,
+      709,
+      707,
+      709,
+      707,
+      709,
+      709,
+      707,
+      709,
+      709,
+      707,
+      709,
+      707,
+      709,
+      707,
+      709,
+      709,
+      709,
+      707,
+      709,
+      709,
+      709,
+      711,
+      707,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709,
+      709
+    ],
+    "ocr": [
+      758,
+      758,
+      758,
+      758,
+      758,
+      758,
+      758,
+      759,
+      759,
+      759,
+      759,
+      759,
+      759,
+      759
+    ],
+    "packaged": false,
+    "pass": true,
+    "peak_delegates": 18,
+    "qt": "6.10.3",
+    "rows": 100000
+  }
+}

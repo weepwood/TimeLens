@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QScopeGuard>
 #include <mutex>
+#include <list>
 
 using namespace winrt;
 using namespace winrt::Windows::Graphics::Capture;
@@ -26,28 +27,71 @@ struct Apartment {
     Apartment() { init_apartment(); }
     ~Apartment() { uninit_apartment(); }
 };
+
+// Keep a small number of inert window bindings, never sessions or surfaces.
+// Creating a fresh capture item on every tick grows the native handle count
+// on some Windows builds. The Closed callback never touches the cache itself.
+struct Binding {
+    HWND hwnd;
+    DWORD pid,thread;
+    quint64 creation;
+    std::shared_ptr<std::atomic_bool> closed=std::make_shared<std::atomic_bool>(false);
+    GraphicsCaptureItem item{nullptr};
+    GraphicsCaptureItem::Closed_revoker subscription;
+    Binding(HWND window,DWORD process,DWORD tid,quint64 started)
+        :hwnd(window),pid(process),thread(tid),creation(started) {
+        auto factory=get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
+        check_hresult(factory->CreateForWindow(hwnd,guid_of<GraphicsCaptureItem>(),put_abi(item)));
+        subscription=item.Closed(auto_revoke,[flag=closed](auto const&,auto const&){flag->store(true);});
+    }
+};
+
+std::mutex gate;
+std::list<Binding>& cache() {
+    static std::list<Binding> bindings;
+    return bindings;
+}
+Binding& bindWindow(HWND hwnd,quint64 creation) {
+    auto& bindings=cache();
+    DWORD pid=0;
+    DWORD tid=GetWindowThreadProcessId(hwnd,&pid);
+    require(tid && pid,"invalid target");
+    bindings.remove_if([](const Binding& b){return b.closed->load();});
+    for(auto it=bindings.begin();it!=bindings.end();++it) {
+        if(it->hwnd!=hwnd || it->pid!=pid || it->thread!=tid || it->creation!=creation)continue;
+        bindings.splice(bindings.begin(),bindings,it);
+        return bindings.front();
+    }
+    if(bindings.size()>=8)bindings.pop_back();
+    return bindings.emplace_front(hwnd,pid,tid,creation);
+}
+}
+
+void tl::releaseWindowBindings() {
+    std::lock_guard lock(gate);
+    cache().clear();
 }
 
 // Both callers supply a restrictive guard. The M0 entry point remains self-only.
 static void readWindow(quintptr id, const FrameHandler& consume, int count,
-                       QJsonObject* stats,const tl::Guard& allowed) {
+                       QJsonObject* stats,const tl::Guard& permit,quint64 creation=0) {
     QElapsedTimer timer;
     timer.start();
     Apartment apartment;
     auto hwnd = reinterpret_cast<HWND>(id);
-    require(allowed(),"fixture only");
-    require(GraphicsCaptureSession::IsSupported(), "WGC unavailable");
-    auto factory = get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
-    GraphicsCaptureItem item{nullptr};
-    check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
+    std::lock_guard lock(gate);
+    require(permit(),"fixture only");
+    static const bool supported=GraphicsCaptureSession::IsSupported();
+    require(supported, "WGC unavailable");
+    auto& binding=bindWindow(hwnd,creation);
+    const auto allowed=[&]{return !binding.closed->load() && permit();};
+    require(allowed(),"expired");
+    auto item=binding.item;
     if(stats) stats->insert("target_ms",timer.elapsed());
     const auto initial=item.Size();
     require(initial.Width>0 && initial.Height>0 && qint64(initial.Width)*initial.Height<=16777216,"frame size");
-    // Retain only the hardware device. Each consent ticket owns its own target,
-    // frame pool, session and CPU staging texture.
-    static std::mutex gate;
+    // Only the device is shared. The session and its textures end with the ticket.
     static com_ptr<ID3D11Device> gpu;
-    std::lock_guard lock(gate);
     static com_ptr<::IInspectable> inspectable;
     if(gpu && FAILED(gpu->GetDeviceRemovedReason())){
         inspectable=nullptr;
@@ -147,7 +191,7 @@ tl::Result tl::grab(const Ticket& ticket,const Fingerprint& previous) {
     try {
         QImage image;
         auto allowed=[&]{return ticket.active();};
-        readWindow(ticket.target.hwnd,[&](QImage frame,qint64){image=std::move(frame);},1,nullptr,allowed);
+        readWindow(ticket.target.hwnd,[&](QImage frame,qint64){image=std::move(frame);},1,nullptr,allowed,ticket.target.created);
         return processImage(std::move(image),ticket.rule.masks,previous,allowed,
                             [](const QImage& f){return recognizeText(f,false);});
     } catch(...) {

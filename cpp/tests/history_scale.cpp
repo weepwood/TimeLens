@@ -93,6 +93,15 @@ void run(int total) {
         report["by_app"]=measure([&]{return checkQuery(db,"notepad",full);});
         report["app_filter"]=measure([&]{return db.list("",false,true,0,{},{},"Code.exe").size()==full;});
         report["app_names"]=measure([&]{return db.applications().size()==2;});
+        const auto middle=QDateTime::fromMSecsSinceEpoch(now-total*2000LL);
+        const auto overview=[&](QString text,int hour) {
+            QVariantList bins;
+            auto records=db.list(text,false,true,0,middle.date(),{}, {},hour,&bins);
+            return records.size()==full && bins.size()==24 && bins[middle.time().hour()].toInt()>=full;
+        };
+        report["day_distribution"]=measure([&]{return overview("",-1);});
+        report["hour_distribution"]=measure([&]{return overview("",middle.time().hour());});
+        report["day_fts_distribution"]=measure([&]{return overview("开发计划",-1);});
         report["empty_pins"]=measure([&]{return db.list("",true,false).isEmpty();});
         int i=0;
         report["thumb"]=measure([&]{return !QImage::fromData(db.image(1+(++i*4133)%total,true)).isNull();});

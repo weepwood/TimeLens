@@ -26,8 +26,10 @@ public:
     static bool withinBudget(qint64 used,qint64 available,qint64 extra);
     bool writable(qint64 extra=0) const;
     QVariantList list(const QString& query,bool favorites,bool pictures,qint64 before=0,
-                      const QDate& day={},const Guard& current={},const QString& program={}) const;
+                      const QDate& day={},const Guard& current={},const QString& program={},
+                      int hour=-1,QVariantList* distribution=nullptr) const;
     QStringList applications() const;
+    static QVariantList textMatches(const QString& body,const QString& query);
     QByteArray image(qint64 id,bool thumbnail) const;
     QString text(qint64 id) const;
     qint64 count() const;

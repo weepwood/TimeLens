@@ -1,0 +1,569 @@
+{
+  "closed_rejected": true,
+  "counts": [
+    {
+      "elapsed_ms": 10574,
+      "frame": 250,
+      "handles": 530,
+      "peak": 67452928,
+      "working_set": 67416064
+    },
+    {
+      "elapsed_ms": 15499,
+      "frame": 500,
+      "handles": 530,
+      "peak": 67735552,
+      "working_set": 67698688
+    },
+    {
+      "elapsed_ms": 20308,
+      "frame": 750,
+      "handles": 530,
+      "peak": 67829760,
+      "working_set": 67792896
+    },
+    {
+      "elapsed_ms": 25291,
+      "frame": 1000,
+      "handles": 530,
+      "peak": 68001792,
+      "working_set": 67964928
+    },
+    {
+      "elapsed_ms": 30144,
+      "frame": 1250,
+      "handles": 530,
+      "peak": 68067328,
+      "working_set": 68014080
+    },
+    {
+      "elapsed_ms": 35743,
+      "frame": 1500,
+      "handles": 530,
+      "peak": 68206592,
+      "working_set": 68169728
+    },
+    {
+      "elapsed_ms": 42088,
+      "frame": 1750,
+      "handles": 528,
+      "peak": 68366336,
+      "working_set": 68329472
+    },
+    {
+      "elapsed_ms": 47078,
+      "frame": 2000,
+      "handles": 530,
+      "peak": 68517888,
+      "working_set": 68481024
+    },
+    {
+      "elapsed_ms": 52074,
+      "frame": 2250,
+      "handles": 530,
+      "peak": 68583424,
+      "working_set": 68546560
+    },
+    {
+      "elapsed_ms": 56913,
+      "frame": 2500,
+      "handles": 534,
+      "peak": 68804608,
+      "working_set": 68767744
+    },
+    {
+      "elapsed_ms": 61202,
+      "frame": 2750,
+      "handles": 531,
+      "peak": 68849664,
+      "working_set": 68804608
+    },
+    {
+      "elapsed_ms": 65619,
+      "frame": 3000,
+      "handles": 529,
+      "peak": 69279744,
+      "working_set": 69242880
+    },
+    {
+      "elapsed_ms": 69939,
+      "frame": 3250,
+      "handles": 529,
+      "peak": 69283840,
+      "working_set": 69242880
+    },
+    {
+      "elapsed_ms": 74219,
+      "frame": 3500,
+      "handles": 529,
+      "peak": 69304320,
+      "working_set": 69267456
+    },
+    {
+      "elapsed_ms": 78501,
+      "frame": 3750,
+      "handles": 527,
+      "peak": 69500928,
+      "working_set": 69464064
+    },
+    {
+      "elapsed_ms": 82799,
+      "frame": 4000,
+      "handles": 529,
+      "peak": 69578752,
+      "working_set": 69541888
+    },
+    {
+      "elapsed_ms": 87091,
+      "frame": 4250,
+      "handles": 527,
+      "peak": 69652480,
+      "working_set": 69615616
+    },
+    {
+      "elapsed_ms": 91364,
+      "frame": 4500,
+      "handles": 529,
+      "peak": 69853184,
+      "working_set": 69816320
+    },
+    {
+      "elapsed_ms": 95641,
+      "frame": 4750,
+      "handles": 531,
+      "peak": 69943296,
+      "working_set": 69906432
+    },
+    {
+      "elapsed_ms": 99927,
+      "frame": 5000,
+      "handles": 529,
+      "peak": 70008832,
+      "working_set": 69971968
+    },
+    {
+      "elapsed_ms": 104200,
+      "frame": 5250,
+      "handles": 531,
+      "peak": 70205440,
+      "working_set": 70168576
+    },
+    {
+      "elapsed_ms": 108492,
+      "frame": 5500,
+      "handles": 529,
+      "peak": 70238208,
+      "working_set": 70201344
+    },
+    {
+      "elapsed_ms": 112783,
+      "frame": 5750,
+      "handles": 531,
+      "peak": 70569984,
+      "working_set": 70533120
+    },
+    {
+      "elapsed_ms": 117051,
+      "frame": 6000,
+      "handles": 531,
+      "peak": 70635520,
+      "working_set": 70598656
+    },
+    {
+      "elapsed_ms": 121315,
+      "frame": 6250,
+      "handles": 529,
+      "peak": 70676480,
+      "working_set": 70639616
+    },
+    {
+      "elapsed_ms": 125589,
+      "frame": 6500,
+      "handles": 531,
+      "peak": 70807552,
+      "working_set": 70770688
+    },
+    {
+      "elapsed_ms": 129908,
+      "frame": 6750,
+      "handles": 531,
+      "peak": 70873088,
+      "working_set": 70836224
+    },
+    {
+      "elapsed_ms": 134180,
+      "frame": 7000,
+      "handles": 531,
+      "peak": 70963200,
+      "working_set": 70926336
+    },
+    {
+      "elapsed_ms": 138466,
+      "frame": 7250,
+      "handles": 531,
+      "peak": 71262208,
+      "working_set": 71225344
+    },
+    {
+      "elapsed_ms": 142773,
+      "frame": 7500,
+      "handles": 531,
+      "peak": 71319552,
+      "working_set": 71282688
+    },
+    {
+      "elapsed_ms": 147078,
+      "frame": 7750,
+      "handles": 529,
+      "peak": 71389184,
+      "working_set": 71352320
+    },
+    {
+      "elapsed_ms": 151365,
+      "frame": 8000,
+      "handles": 531,
+      "peak": 71454720,
+      "working_set": 71417856
+    },
+    {
+      "elapsed_ms": 155628,
+      "frame": 8250,
+      "handles": 529,
+      "peak": 71524352,
+      "working_set": 71487488
+    },
+    {
+      "elapsed_ms": 159899,
+      "frame": 8500,
+      "handles": 531,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 164203,
+      "frame": 8750,
+      "handles": 529,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 168480,
+      "frame": 9000,
+      "handles": 529,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 172758,
+      "frame": 9250,
+      "handles": 531,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 177044,
+      "frame": 9500,
+      "handles": 531,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 181339,
+      "frame": 9750,
+      "handles": 531,
+      "peak": 71852032,
+      "working_set": 71815168
+    },
+    {
+      "elapsed_ms": 185612,
+      "frame": 10000,
+      "handles": 531,
+      "peak": 72253440,
+      "working_set": 72216576
+    },
+    {
+      "elapsed_ms": 189904,
+      "frame": 10250,
+      "handles": 531,
+      "peak": 72253440,
+      "working_set": 72216576
+    },
+    {
+      "elapsed_ms": 194191,
+      "frame": 10500,
+      "handles": 531,
+      "peak": 72257536,
+      "working_set": 72220672
+    },
+    {
+      "elapsed_ms": 198469,
+      "frame": 10750,
+      "handles": 531,
+      "peak": 72257536,
+      "working_set": 72220672
+    },
+    {
+      "elapsed_ms": 202753,
+      "frame": 11000,
+      "handles": 531,
+      "peak": 72265728,
+      "working_set": 72228864
+    },
+    {
+      "elapsed_ms": 207030,
+      "frame": 11250,
+      "handles": 531,
+      "peak": 72265728,
+      "working_set": 72228864
+    },
+    {
+      "elapsed_ms": 211307,
+      "frame": 11500,
+      "handles": 531,
+      "peak": 72298496,
+      "working_set": 72261632
+    },
+    {
+      "elapsed_ms": 215603,
+      "frame": 11750,
+      "handles": 531,
+      "peak": 72396800,
+      "working_set": 72359936
+    },
+    {
+      "elapsed_ms": 219896,
+      "frame": 12000,
+      "handles": 531,
+      "peak": 72663040,
+      "working_set": 72626176
+    },
+    {
+      "elapsed_ms": 224189,
+      "frame": 12250,
+      "handles": 531,
+      "peak": 72663040,
+      "working_set": 72626176
+    },
+    {
+      "elapsed_ms": 228482,
+      "frame": 12500,
+      "handles": 529,
+      "peak": 72699904,
+      "working_set": 72663040
+    },
+    {
+      "elapsed_ms": 232745,
+      "frame": 12750,
+      "handles": 529,
+      "peak": 72699904,
+      "working_set": 72663040
+    },
+    {
+      "elapsed_ms": 237021,
+      "frame": 13000,
+      "handles": 529,
+      "peak": 72699904,
+      "working_set": 72663040
+    },
+    {
+      "elapsed_ms": 241311,
+      "frame": 13250,
+      "handles": 531,
+      "peak": 72699904,
+      "working_set": 72663040
+    },
+    {
+      "elapsed_ms": 245605,
+      "frame": 13500,
+      "handles": 531,
+      "peak": 72998912,
+      "working_set": 72962048
+    },
+    {
+      "elapsed_ms": 249880,
+      "frame": 13750,
+      "handles": 531,
+      "peak": 72998912,
+      "working_set": 72962048
+    },
+    {
+      "elapsed_ms": 254169,
+      "frame": 14000,
+      "handles": 531,
+      "peak": 73007104,
+      "working_set": 72970240
+    },
+    {
+      "elapsed_ms": 258499,
+      "frame": 14250,
+      "handles": 531,
+      "peak": 73007104,
+      "working_set": 72970240
+    },
+    {
+      "elapsed_ms": 262761,
+      "frame": 14500,
+      "handles": 531,
+      "peak": 73011200,
+      "working_set": 72974336
+    },
+    {
+      "elapsed_ms": 267041,
+      "frame": 14750,
+      "handles": 531,
+      "peak": 73015296,
+      "working_set": 72978432
+    },
+    {
+      "elapsed_ms": 271331,
+      "frame": 15000,
+      "handles": 531,
+      "peak": 73113600,
+      "working_set": 73076736
+    },
+    {
+      "elapsed_ms": 275593,
+      "frame": 15250,
+      "handles": 531,
+      "peak": 73113600,
+      "working_set": 73076736
+    },
+    {
+      "elapsed_ms": 279882,
+      "frame": 15500,
+      "handles": 531,
+      "peak": 73383936,
+      "working_set": 73347072
+    },
+    {
+      "elapsed_ms": 284146,
+      "frame": 15750,
+      "handles": 531,
+      "peak": 73388032,
+      "working_set": 73351168
+    },
+    {
+      "elapsed_ms": 288439,
+      "frame": 16000,
+      "handles": 531,
+      "peak": 73388032,
+      "working_set": 73351168
+    },
+    {
+      "elapsed_ms": 292734,
+      "frame": 16250,
+      "handles": 531,
+      "peak": 73388032,
+      "working_set": 73351168
+    },
+    {
+      "elapsed_ms": 297021,
+      "frame": 16500,
+      "handles": 531,
+      "peak": 73388032,
+      "working_set": 73351168
+    },
+    {
+      "elapsed_ms": 301299,
+      "frame": 16750,
+      "handles": 535,
+      "peak": 73760768,
+      "working_set": 73723904
+    },
+    {
+      "elapsed_ms": 305572,
+      "frame": 17000,
+      "handles": 535,
+      "peak": 73891840,
+      "working_set": 73854976
+    },
+    {
+      "elapsed_ms": 309851,
+      "frame": 17250,
+      "handles": 535,
+      "peak": 73891840,
+      "working_set": 73854976
+    },
+    {
+      "elapsed_ms": 314147,
+      "frame": 17500,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 318411,
+      "frame": 17750,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 322703,
+      "frame": 18000,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 326996,
+      "frame": 18250,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 331294,
+      "frame": 18500,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 335588,
+      "frame": 18750,
+      "handles": 535,
+      "peak": 74158080,
+      "working_set": 74121216
+    },
+    {
+      "elapsed_ms": 339878,
+      "frame": 19000,
+      "handles": 535,
+      "peak": 74424320,
+      "working_set": 74387456
+    },
+    {
+      "elapsed_ms": 344171,
+      "frame": 19250,
+      "handles": 533,
+      "peak": 74457088,
+      "working_set": 74420224
+    },
+    {
+      "elapsed_ms": 348465,
+      "frame": 19500,
+      "handles": 535,
+      "peak": 74457088,
+      "working_set": 74420224
+    },
+    {
+      "elapsed_ms": 352756,
+      "frame": 19750,
+      "handles": 535,
+      "peak": 74461184,
+      "working_set": 74424320
+    },
+    {
+      "elapsed_ms": 357049,
+      "frame": 20000,
+      "handles": 535,
+      "peak": 74465280,
+      "working_set": 74428416
+    }
+  ],
+  "elapsed_ms": 357056,
+  "frames": 20000,
+  "pass": true,
+  "targets": 12
+}
