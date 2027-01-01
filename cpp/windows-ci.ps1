@@ -22,6 +22,10 @@ Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
 $tool="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
 if(!(Test-Path $tool)){throw 'Missing vcpkg toolchain'}
+$baseline=(Get-Content vcpkg.json -Raw|ConvertFrom-Json).'builtin-baseline'
+git -C $env:VCPKG_INSTALLATION_ROOT fetch --depth=1 https://github.com/microsoft/vcpkg.git $baseline
+git -C $env:VCPKG_INSTALLATION_ROOT checkout --detach $baseline
+ninja --version
 cmake -S . -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_TOOLCHAIN_FILE=$tool" -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build $b --parallel 3
 ctest --test-dir $b -LE interactive --output-on-failure --timeout 120
@@ -30,7 +34,7 @@ foreach($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','TimeLen
     if(!(Test-Path "$stage/$file")){throw "Missing $file"}
 }
 $compiler="${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
-if(!(Test-Path $compiler)){throw 'Missing Inno Setup 6'}
+if(!(Test-Path $compiler)){choco install innosetup --version=6.4.3 --yes --no-progress}
 & $compiler /Qp "/O$out" "/DStage=$stage" "/DVersion=$Version" windows.iss
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,"$out/TimeLens-Windows-x64-Portable.zip")
 function Invoke-CheckedProcess([string]$Program,[string[]]$Options){
