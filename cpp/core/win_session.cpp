@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QSet>
 #include <windows.h>
+#include <appmodel.h>
 #include <tlhelp32.h>
 #include <dwmapi.h>
 #include <wtsapi32.h>
@@ -55,9 +56,12 @@ Target checkWindow(HWND window,const privacy::Identity& app) {
     if(!GetProcessTimes(process.h,&created,&ended,&kernel,&user))return {};
     GUITHREADINFO gui{};
     gui.cbSize=sizeof(gui);
-    if(!GetGUIThreadInfo(tid,&gui) || gui.hwndActive!=window ||
+    DWORD focusPid=0;
+    if(!GetGUIThreadInfo(tid,&gui) || gui.hwndActive!=window || !gui.hwndFocus ||
        (gui.flags & (GUI_INMENUMODE|GUI_INMOVESIZE|GUI_POPUPMENUMODE|GUI_SYSTEMMENUMODE)) ||
-       (gui.hwndFocus && blocksText(gui.hwndFocus)))return {};
+       GetAncestor(gui.hwndFocus,GA_ROOT)!=window ||
+       !GetWindowThreadProcessId(gui.hwndFocus,&focusPid) || focusPid!=pid ||
+       blocksText(gui.hwndFocus))return {};
     wchar_t title[2048]{};
     int length=GetWindowTextW(window,title,int(std::size(title)));
     if(length<=0 || length>=int(std::size(title))-1)return {};
@@ -68,6 +72,7 @@ Target checkWindow(HWND window,const privacy::Identity& app) {
     result.dpi=GetDpiForWindow(window);
     if(!result.dpi || GetForegroundWindow()!=window)return {};
     result.hwnd=quintptr(window);
+    result.focus=quintptr(gui.hwndFocus);
     result.app=app;
     result.pid=pid;
     result.tid=tid;
@@ -118,6 +123,12 @@ bool isOwnParent(quint32 pid,const QString& name) {
         }
     } while(Process32NextW(snapshot.h,&p));
     return false;
+}
+QString packageIdentity() {
+    UINT32 length=0;
+    if(GetCurrentPackageFullName(&length,nullptr)!=ERROR_INSUFFICIENT_BUFFER || !length || length>1024)return {};
+    wchar_t fullName[1024]{};
+    return GetCurrentPackageFullName(&length,fullName)==ERROR_SUCCESS ? QString::fromWCharArray(fullName):QString();
 }
 bool inputAllowed() {
     if(GetSystemMetrics(SM_REMOTESESSION))return false;

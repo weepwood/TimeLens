@@ -5,21 +5,24 @@ Item {
     id: tl
     required property var host
     property alias query: search.text
+    property string program: ""
     property int offset: -1
     property bool pictures: false
     property bool expanded: false
     property bool playing: false
     property bool reading: false
+    property bool following: true
     property int index: 0
     property var selectedId: 0
     property var fullId: 0
     readonly property var rows: library.rows
     readonly property var current: rows[index] || ({ id:0, app:"", name:"", date:"", time:"", picture:false })
+    readonly property bool showZoom: expanded && current.picture && !reading
     readonly property bool compact: host.compact
     readonly property bool viewing: !!rows.length
-    readonly property bool filtered: query.length || host.favorites || offset>=0 || pictures
+    readonly property bool filtered: query.length || program.length || host.favorites || offset>=0 || pictures
     readonly property bool firstRun: !viewing && !filtered && !library.loading && !library.error && !host.offline
-    readonly property bool canSeek: visible && viewing && !search.activeFocus && !host.dialogOpen && !dates.visible
+    readonly property bool canSeek: visible && viewing && !search.activeFocus && !paper.editing && !host.dialogOpen && !dates.visible && !appMenu.visible
     readonly property var datesList: ["全部日期","今天","昨天","前天"]
     function dayLabel(value) {
         if (value<3) return datesList[value+1]
@@ -36,6 +39,7 @@ Item {
     }
     function reset() {
         stop()
+        program=""
         offset=-1
         pictures=false
         search.clear()
@@ -46,20 +50,22 @@ Item {
         reading=false
         expanded=false
         dates.close()
+        appMenu.close()
         library.showText(0)
     }
     function apply() {
         selectedId=0
+        following=true
         stop()
-        library.filter(query,host.favorites,pictures,offset)
+        library.filter(query,host.favorites,pictures,offset,program)
         if (rows.length) select(0)
     }
     function select(i,automatic) {
         if (i<0 || i>=rows.length) return
-        if (!automatic) playing=false
+        if (!automatic) { playing=false; following=i===0 }
         index=i
         selectedId=rows[i].id
-        if (!rows[i].picture) reading=false
+        if (!rows[i].picture && reading) { reading=false; library.showText(0) }
         if (reading) library.showText(selectedId)
         if (fullId!==selectedId) {
             fullId=0
@@ -71,15 +77,35 @@ Item {
         if (!rows.length) return
         select((index+delta+rows.length)%rows.length)
     }
+    function toggleExpanded() {
+        playing=false
+        following=false
+        expanded=!expanded
+        tl.forceActiveFocus()
+    }
+    function zoomBy(factor) {
+        if (!showZoom) return
+        photo.zoomTo(photo.zoom*factor)
+    }
+    function testZoom() {
+        if (!photo.ready) return false
+        if (!expanded) toggleExpanded()
+        photo.zoomTo(2)
+        return photo.zoom===2
+    }
+    function testHit() { return reading && paper.selection==="山野" }
     function togglePlay() {
         if (playing) { playing=false; return }
         if (index===0) select(rows.length-1)
+        if (reading) library.showText(0)
         reading=false
+        following=false
         playing=true
     }
     function toggleText() {
         if (!current.picture) return
         playing=false
+        following=false
         reading=!reading
         library.showText(reading ? selectedId : 0)
     }
@@ -94,14 +120,14 @@ Item {
             fullId=0
             return
         }
-        let i=rows.findIndex(r => r.id===selectedId)
+        let i=following && !reading && !expanded ? 0 : rows.findIndex(r => r.id===selectedId)
         if (i<0) {
             i=Math.min(index,rows.length-1)
             playing=false
             reading=false
             library.showText(0)
         }
-        select(i,true)
+        if (selectedId!==rows[i].id || index!==i) select(i,true)
     }
     Timer { id: detailTimer; interval: 75; onTriggered: tl.fullId=tl.current.picture ? tl.current.id : 0 }
     Timer {
@@ -115,10 +141,13 @@ Item {
         sequence: "Ctrl+F"; enabled: tl.visible && !tl.host.dialogOpen
         onActivated: { tl.stop(); search.forceActiveFocus(); search.selectAll() }
     }
+    Shortcut { sequence: "Ctrl+="; enabled: tl.canSeek && tl.showZoom; onActivated: tl.zoomBy(1.25) }
+    Shortcut { sequence: "Ctrl+-"; enabled: tl.canSeek && tl.showZoom; onActivated: tl.zoomBy(.8) }
+    Shortcut { sequence: "Ctrl+0"; enabled: tl.canSeek && tl.showZoom; onActivated: photo.fitWindow() }
     Shortcut { sequence: "Left"; enabled: tl.canSeek; onActivated: tl.move(1) }
     Shortcut { sequence: "Right"; enabled: tl.canSeek; onActivated: tl.move(-1) }
     Shortcut {
-        sequence: "Escape"; enabled: tl.visible && !tl.host.dialogOpen && !dates.visible
+        sequence: "Escape"; enabled: tl.visible && !tl.host.dialogOpen && !dates.visible && !appMenu.visible
         onActivated: {
             if (tl.expanded) tl.expanded=false
             else if (tl.reading) tl.toggleText()
@@ -176,12 +205,41 @@ Item {
                 }
             }
             Action {
+                glyph: "window"; label: !tl.program ? "全部应用" : tl.friendly(tl.program).length>10 ?
+                    tl.friendly(tl.program).slice(0,9)+"…" : tl.friendly(tl.program)
+                active: !!tl.program; outline: true; padding: 10; typeSize: 13; height: 33
+                onClicked: { library.readApplications(); appMenu.open() }
+                Controls.Popup {
+                    id: appMenu
+                    x: 0; y: 40; width: 255; height: Math.min(320,(library.applications.length+1)*36+14)
+                    padding: 7; focus: true
+                    background: Rectangle { color: "white"; border.color: "#dde0eb"; radius: 10 }
+                    contentItem: ListView {
+                        clip: true; model: [""].concat(Array.from(library.applications))
+                        Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                        delegate: Action {
+                            required property string modelData
+                            width: ListView.view.width-8; height: 36; typeSize: 13; leftAligned: true
+                            label: !modelData ? "全部应用" : tl.friendly(modelData).length>20 ?
+                                tl.friendly(modelData).slice(0,19)+"…" : tl.friendly(modelData)
+                            hint: modelData || label; active: tl.program===modelData
+                            onClicked: { appMenu.close(); tl.program=modelData; tl.apply() }
+                        }
+                    }
+                }
+            }
+            Action {
                 glyph: "picture"; label: "仅截图"; active: tl.pictures; typeSize: 13; height: 33; padding: 12
                 onClicked: { tl.pictures = !tl.pictures; tl.apply() }
             }
         }
         Row {
             anchors.right: parent.right; spacing: 6
+            Action {
+                visible: tl.viewing && !tl.following && !tl.playing && library.page===1
+                label: "回到最新"; typeSize: 13; padding: 10; height: 33; ink: "#5045c4"
+                onClicked: { tl.stop(); tl.select(0) }
+            }
             Txt {
                 anchors.verticalCenter: parent.verticalCenter; text: (library.page>1||library.more ? "第 "+library.page+" 页    ·    " : "") + tl.rows.length+" 条记录"
                 quiet: true; font.pixelSize: 13
@@ -297,35 +355,19 @@ Item {
             id: canvas
             width: parent.width; height: parent.height-68; radius: 10; clip: true
             color: tl.reading ? "#f7f8fc" : "#f1f3f8"
-            Image {
-                id: large
+            PhotoView {
+                id: photo
+                anchors.fill: parent
                 visible: tl.current.picture && !tl.reading
-                anchors.fill: parent; fillMode: Image.PreserveAspectFit
-                cache: false; asynchronous: true
-                source: visible && tl.current.picture && tl.current.id===tl.fullId ? tl.imageUrl(tl.fullId,"full") : ""
-                TapHandler { onDoubleTapped: tl.expanded = !tl.expanded }
+                original: visible && tl.current.id===tl.fullId ? tl.imageUrl(tl.fullId,"full") : ""
+                preview: visible ? tl.imageUrl(tl.current.id,"thumb") : ""
+                expanded: tl.expanded
+                onToggleRequested: tl.toggleExpanded()
             }
-            Image {
-                anchors.fill: parent; fillMode: Image.PreserveAspectFit; cache: false; asynchronous: true
-                visible: large.visible && large.status!==Image.Ready
-                source: visible && tl.current.picture ? tl.imageUrl(tl.current.id,"thumb") : ""
-            }
-            Txt {
-                visible: large.visible && large.status===Image.Error; text: "无法载入原图"
-                anchors.centerIn: parent; color: "#a33049"
-            }
-            Controls.ScrollView {
+            ReadingPane {
+                id: paper
+                anchors.fill: parent
                 visible: tl.reading && tl.current.picture
-                anchors.fill: parent; anchors.margins: 22; clip: true; contentWidth: availableWidth
-                Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
-                TextEdit {
-                    width: parent.width-16
-                    text: library.body; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
-                    textFormat: TextEdit.PlainText; color: "#242a3a"; selectionColor: "#564bd6"
-                    font.family: "Microsoft YaHei UI"; font.pixelSize: 16
-                    Accessible.name: "识别出的文字"
-                    onTextChanged: cursorPosition=0
-                }
             }
             Column {
                 visible: !tl.current.picture; anchors.centerIn: parent; spacing: 14
@@ -344,13 +386,27 @@ Item {
         Item {
             anchors.bottom: parent.bottom; width: parent.width; height: 63
             AppMark { y: 13; width: 36; appName: tl.current.app }
-            Txt { x: 46; y: 10; width: parent.width-212; font.bold: true; text: tl.current.name }
+            Txt { x: 46; y: 10; width: parent.width-(tl.showZoom?366:212); font.bold: true; text: tl.current.name }
             Txt {
-                x: 46; y: 34; width: parent.width-196; quiet: true; font.pixelSize: 12
+                x: 46; y: 34; width: parent.width-(tl.showZoom?366:196); quiet: true; font.pixelSize: 12
                 text: tl.friendly(tl.current.app) + "   ·   " + tl.current.date + "   " + tl.current.time
             }
             Row {
                 anchors.right: parent.right; y: 12; spacing: 2
+                Action {
+                    visible: tl.showZoom; glyph: "minus"; hint: "缩小  Ctrl+−"; enabled: photo.zoom>1
+                    onClicked: tl.zoomBy(.8)
+                }
+                Action {
+                    visible: tl.showZoom; label: photo.zoom===1 ? "适应" : Math.round(photo.zoom*100)+"%"
+                    width: 66; hint: "恢复适应窗口  Ctrl+0"; typeSize: 13
+                    onClicked: photo.fitWindow()
+                }
+                Action {
+                    visible: tl.showZoom; glyph: "plus"; hint: "放大  Ctrl+="; enabled: photo.ready && photo.zoom<6
+                    onClicked: tl.zoomBy(1.25)
+                }
+                Item { visible: tl.showZoom; width: 10; height: 36 }
                 Action {
                     visible: tl.current.picture; glyph: tl.reading ? "picture" : "text"; active: tl.reading
                     hint: tl.reading ? "查看截图" : "查看识别文字"; onClicked: tl.toggleText()
@@ -359,10 +415,10 @@ Item {
                     glyph: "star"; solid: !!tl.current.pinned; ink: solid ? "#c6841e" : "#626981"
                     hint: solid ? "取消收藏" : "收藏"; onClicked: tl.pin()
                 }
-                Action { glyph: "trash"; hint: "删除这条记录"; onClicked: tl.host.ask("remove",tl.current.id,tl.current.app+"   ·   "+tl.current.date+"   "+tl.current.time) }
+                Action { objectName: "deleteButton"; glyph: "trash"; hint: "删除这条记录"; onClicked: tl.host.ask("remove",tl.current.id,tl.current.app+"   ·   "+tl.current.date+"   "+tl.current.time) }
                 Action {
                     glyph: tl.expanded ? "back" : "expand"; hint: tl.expanded ? "退出放大" : "放大查看"
-                    onClicked: { tl.playing=false; tl.expanded=!tl.expanded }
+                    onClicked: tl.toggleExpanded()
                 }
             }
         }

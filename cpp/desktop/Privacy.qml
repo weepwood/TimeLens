@@ -215,7 +215,7 @@ Item {
         }
     }
     MaskPreview {
-        id: editor
+        id: editor; objectName: "maskEditor"
         visible: root.masking; anchors.fill: parent
         compact: root.host.compact; enabling: root.enabling
         onSaveRequested: root.save()

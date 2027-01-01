@@ -1,8 +1,14 @@
 # TimeLens · 个人电脑时光机
 
-> **Windows C++ / Qt M1.2 开发预览** · [AI 接手指南](AI_HANDOFF.md) · [未完成任务与验收](cpp/BACKLOG.md) · [构建](cpp/README.md)
->
-> [查看时间轴与隐私规则](cpp/M1.2.md)。当前 Qt 桌面仅展示合成记录，未启用真实采集。下方内容和 CI 徽章对应原 Go M2 预览版。
+**Windows C++ / Qt M2 本地预览** · [试用与隐私控制](cpp/M2.md) · [构建](cpp/README.md) · [验证数据](cpp/VALIDATION.md) · [交接](AI_HANDOFF.md)
+
+默认暂停，先选择应用和授权范围。仅活动模式记录程序名与前台时段。截图模式将窗口按规则遮黑，再在本机识别文字、去重并加密保存。可在时间轴按应用、日期和关键词查找、放大或回放。建议先用「查看示例」或随附测试卡。当前构建仅供非敏感资料试用。
+
+![Qt M2 示例时间轴](cpp/docs/timeline.png)
+
+## 保留的 Go M2 预览版
+
+以下下载、说明和 CI 徽章对应 Go 版本。两版使用独立目录和密钥。
 
 [![Windows CI](https://github.com/weepwood/TimeLens/actions/workflows/ci.yml/badge.svg)](https://github.com/weepwood/TimeLens/actions/workflows/ci.yml)
 ![Windows 11 x64](https://img.shields.io/badge/Windows_11-x64-176b88)

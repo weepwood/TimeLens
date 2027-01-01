@@ -5,7 +5,7 @@ $Build=(Resolve-Path -LiteralPath $Build).Path
 $name='TimeLens.QtProbe'
 if(Get-AppxPackage -Name $name){ throw 'Existing registration. Refusing to replace.' }
 $stage=(New-Item -ItemType Directory -Path (Join-Path $Build ("stage-"+[guid]::NewGuid()))).FullName
-Copy-Item "$Build/TimeLensM0.exe","$Build/e_sqlcipher.dll","$PSScriptRoot/AppxManifest.xml" $stage
+Copy-Item "$Build/TimeLensM0.exe","$Build/TimeLens.SqlCipher.dll","$Build/libcrypto-3*.dll","$Build/*-LICENSE.*","$PSScriptRoot/AppxManifest.xml" $stage
 & windeployqt --release --no-compiler-runtime --no-translations --qmldir $PSScriptRoot "$stage/TimeLensM0.exe"
 if($LASTEXITCODE){throw 'Qt deployment failed'}
 Add-Type -AssemblyName System.Drawing

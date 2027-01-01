@@ -10,7 +10,7 @@ Image {
         shield:"M12 2 3.8 5.4V11Q4 18 12 22Q20 18 20.2 11V5.4Z M8.5 12l2.4 2.5 4.6-5",
         gear:"M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6M15 14v6",
         search:"M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15.5 15.5l5 5",
-        close:"M6 6l12 12M6 18 18 6",plus:"M4 12h16M12 4v16",
+        close:"M6 6l12 12M6 18 18 6",plus:"M4 12h16M12 4v16",minus:"M4 12h16",
         left:"M15 6l-6 6 6 6",right:"M9 6l6 6-6 6",
         prev:"M6 6v12M18 5 9 12l9 7Z",next:"M18 6v12M6 5l9 7-9 7Z",
         play:"M7 4l12 8-12 8Z",pause:"M8 5v14m8-14v14",

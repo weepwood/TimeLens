@@ -1,8 +1,14 @@
 # TimeLens
 
-> **Windows C++ / Qt M1.2 developer preview** · [Handoff](AI_HANDOFF.md) · [Open work](cpp/BACKLOG.md) · [Build](cpp/README.md)
->
-> The Qt desktop previews synthetic history and local privacy rules. Screen recording is disabled. The guide below describes Go M2.
+**Windows C++ / Qt M2 local preview** · [Build](cpp/README.md) · [Usage](cpp/M2.md) · [Validation](cpp/VALIDATION.md)
+
+Starts paused and denies every app by default. Choose activity only or opt in to masked window snapshots with local OCR. Try the isolated demo first. The timeline supports keyword, date and app filters, zoom, replay and deletion. Use only non-sensitive test material. Browser support and macOS are deferred.
+
+![Synthetic Qt timeline](cpp/docs/timeline.png)
+
+## Preserved Go preview
+
+The following guide and downloads refer to the separate Go implementation.
 
 [简体中文](README.md) · [Windows preview](https://github.com/weepwood/TimeLens/releases) · [Privacy and security](SECURITY.md)
 

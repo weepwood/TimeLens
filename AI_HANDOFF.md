@@ -1,41 +1,18 @@
-# TimeLens · 给下一位开发者和 AI 的交接单
+# TimeLens · Windows C++ / Qt M2 交接
 
-**当前为 Windows M1.2 本地开发版。** 先读 [最新验收和限制](cpp/M1.2.md)、[待办表](cpp/BACKLOG.md) 和 [架构计划](cpp/PLAN.md)。本轮 7/7 通过。桌面使用合成时间轴，授权规则会写本地文件，尚未接入实际记录。优先继续 A2、A3、A4，验证暂停撤销、锁屏与误采。保留 Go 及其数据，macOS 暂缓。使用合成数据验证。
+当前开发线为 cpp/windows-m2-local。Go 代码和库独立保留，macOS 暂缓。请先读 [试用](cpp/M2.md)、[构建](cpp/README.md)、[测试证据](cpp/VALIDATION.md) 和 [待办](cpp/BACKLOG.md)。在本机 Windows 桌面运行 CTest。只使用测试卡和临时库，禁止把个人画面、授权文件、数据库及密钥写进仓库或日志。
 
-## 第一次接手
+## 当前实现
 
-使用当前源码包时，解压进入含 cpp 的根目录。使用已有 Git 工作树时确认包含 cpp/M1.2.md。GitHub 的 cpp-m1.1-preview.1 是较早的 M1.1 交接快照，main 为 Go 线。
+- desktop/Home.qml 管理导航、确认、隐私遮挡和托盘状态。Privacy.qml、MaskPreview.qml 与 rules.cpp 负责授权。启动确认绑定当前策略文件摘要，确认时和后台启动时再次校验。进入隐私中心、关闭窗口和删除都会请求暂停。
+- core/channel.cpp 和 desktop/worker.cpp 使用父子标准管道、版本化消息、限长、请求序号、心跳和独立的可撤回事件。后台单写。重连必须保持暂停。不要将沙箱或测试卡的特殊路径用于普通用户窗口。
+- recorder/monitor.cpp、session.cpp、timing.h 与 core/win_session.cpp 处理焦点、会话、空闲和采样时序。capture.cpp 的 M0 入口只能抓自己，生产入口为带授权票据的 grab。每次最多一项在途任务。遮罩在 core/frame.cpp 中先于指纹、OCR 和 PNG。
+- core/history.cpp 用独立 SQLCipher 库，v1 到 v2 在同一事务重建 FTS。desktop/library.cpp 异步读取，查询取消、媒体访问代次和正文请求分别控制。Timeline.qml、PhotoView.qml、ReadingPane.qml 是回放入口。
+- 运行 --demo 或 --self-test 不会开启真实记录。TimeLensSample.exe --verify 使用自己的 HWND、PID 和临时目录，覆盖生产控件到后台和回放。--soak 运行 30 张，结果输出到标准错误。
 
-在 MSVC x64 Developer PowerShell 7 中，从仓库根目录执行。需要 Windows SDK 10.0.26100、Qt 6.10.3 MSVC x64 的 Quick、QML、Widgets、Ninja、CMake 3.25+ 和中英文 OCR 语言组件。按机器修改 Qt 路径，首次配置需要联网下载固定哈希的依赖。
+## 接下来优先做
 
-~~~powershell
-$qt = 'C:\Qt\6.10.3\msvc2022_64'
-$env:Path = "$qt\bin;$env:Path"
-cmake -S cpp -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt"
-cmake --build build/qt --parallel 2
-ctest --test-dir build/qt --output-on-failure
-& ./build/qt/TimeLens.exe
-~~~
-
-运行全套测试需要解锁的交互桌面和 D3D11。无桌面时先跑 `ctest --test-dir build/qt -R "^vault$" -V`，其余自测标为未执行。当前 GitHub Actions 主要验证 Go 线。仅凭其绿色状态无法判断 Qt 是否通过。更多命令见 [构建和复测](cpp/README.md)。
-
-## 现状与代码入口
-
-| 入口 | 已经能做 | 尚缺 |
-|---|---|---|
-| [桌面控制台](cpp/desktop/desktop.cpp) 和 [QML](cpp/desktop/Home.qml) | 示例时间轴、搜索、权限配置、遮罩预览、托盘和控制 | 真实活动、历史、搜索及采集前策略复核 |
-| [子进程](cpp/desktop/worker.cpp) | 继承匿名管道，启动回复 1 PAUSED，接受 1 TEST、1 PAUSE、1 EXIT，断开退出 | 无采集、持久化或策略引擎。TEST 只返回 TESTING |
-| [M0 探针](cpp/main.cpp) 和 [采集模块](cpp/capture.cpp) | 仅本进程可见窗口，WGC、D3D11、固定遮罩、完全重复检测和双语 OCR | 生产授权与目标验证，不能直接删除自有 PID 限制 |
-| [临时库](cpp/vault.cpp) | DPAPI 密钥封装、SQLCipher、FTS5、加密回读及基准 | 密钥和库只在测试生命周期内，正式事务、恢复、迁移和删除待开发 |
-| [时间轴基准](cpp/timeline.cpp)、[配对测试](cpp/benchmark.cpp) | 合成 PNG、窗口和临时数据，原始结果在 [bench/results](cpp/bench/results) | 真实历史的缓存和解密、跨屏及长期负载 |
-| [Go 桌面](cmd/desktop/capture_windows.go)、[存储](internal/store)、[扩展](extensions) | 旧实现可参考授权、取消、去重和索引 | C++ 另建数据目录、密钥、应用身份和浏览器宿主，默认不导入旧库 |
-
-**以实际代码为准。** [设计方案](cpp/PLAN.md) 描述目标。当前 IPC 只有继承管道和短文本协议。设计中的命名管道、请求 ID、策略版本、取消与写库均未交付。M0 的包身份验证只覆盖探针。Go 版说明、截图和发布包不代表 C++ 当前能力。
-
-## 接下来按什么顺序做
-
-1. 打开 [未完成任务和验收表](cpp/BACKLOG.md)，继续 P0 的 A1–A4 未完成项。并行可做 B 组回归。M1 首轮只实现授权和防误采，录屏入口仍关闭。
-2. M1 完成后，按 D1–D5 接入本地闭环，再做 E 组搜索和 F 组发布。旧路线的差异记录在 [Go 验收报告](docs/M2-results.md)。
-3. 每次交付更新任务表状态、对应提交和证据。区分通过、失败、没条件运行。不要提交真实屏幕、OCR 正文、用户路径、密钥、数据库或诊断转储。
-
-技术验证见 [M0a](cpp/RESULTS.md) 与 [M0b](cpp/WINDOWS-M0B.md)。本轮 30 对单窗口采集链路中位耗时为 Go 662.36 ms、C++ 133.13 ms。Go 每次重启助手，指纹算法也不同。结论不覆盖常驻 .NET、全应用资源占用或不同硬件。
+1. 用 TimeLensM0.exe --resources 和 TimeLensSample.exe --soak 分离复测 WGC 句柄。复用 D3D11 设备后仍有增长，已设 2048 句柄的停止保护。检查帧池、事件、驱动释放与停止后趋势。不能用放松授权门槛、复用上一目标画面或忽略增长来通过测试。
+2. 补实际锁屏、休眠、远程切换、多屏混合 DPI、应用升级、低空间和缺语言包验证。当前消息注入仅覆盖本进程的隐藏消息窗口。记录首次失败和环境，避免对真实用户应用运行自动化。
+3. 补长时间高频采样资源曲线、拖动空白率和滚动去重误差。验证大库过期清理与 WAL 临时空间，完善按小时浏览和自定义时间段删除。
+4. 正式分发前做干净虚机、签名、许可与更新回滚核查。本轮没有上传发布。浏览器、语义检索、旧数据导入和 macOS 另行安排。

@@ -1,3 +1,4 @@
+#include "desktop/window.h"
 #include "core/channel.h"
 #include "core/history.h"
 #include "core/protection.h"
@@ -16,6 +17,11 @@
 #include <QDateTime>
 #include <cstdio>
 #include <windows.h>
+#include <winrt/Windows.Storage.h>
+#include <QSaveFile>
+#include <QScopeGuard>
+#include <psapi.h>
+#include <QJsonArray>
 
 using namespace tl;
 namespace {
@@ -82,6 +88,143 @@ void focus(QWidget& sheet) {
         throw std::runtime_error("fixture focus");
     }
 }
+void verifyDesktop(Sheet& sheet,Channel& peer,const QString& dir,History& reader) {
+    Desktop desktop(peer,dir,true,false);
+    auto win=desktop.window;
+    insist(win,"desktop loading");
+    win->setFlags(Qt::Window|Qt::WindowDoesNotAcceptFocus|Qt::WindowTransparentForInput);
+    win->resize(920,630);
+    win->show();
+    auto item=[&](const char* name){
+        auto value=win->findChild<QObject*>(QString::fromLatin1(name));
+        insist(value!=nullptr,name);
+        return value;
+    };
+    auto click=[&](const char* name) {
+        auto button=item(name);
+        insist(button->property("enabled").toBool() && button->property("visible").toBool(),name);
+        insist(QMetaObject::invokeMethod(button,"clicked"),name);
+    };
+    auto& view=desktop.view;
+    auto& rules=desktop.rules;
+    auto rows=[&](int size){return !view.loading() && view.rows().size()==size;};
+    insist(until([&]{return win->isExposed() && rows(0);}),"desktop visible");
+    insist(QMetaObject::invokeMethod(win,"navigate",Q_ARG(QVariant,QVariant(1))),"privacy navigation");
+    insist(rules.items().size()==1 && rules.update(0,-1) && rules.addSample(),"desktop add card");
+    insist(!rules.allowed() && !rules.prepare(),"desktop default denied");
+    auto privacy=item("privacyView");
+    insist(QMetaObject::invokeMethod(privacy,"setMode",Q_ARG(QVariant,QVariant(0)),
+           Q_ARG(QVariant,QVariant(2))),"desktop enable dialog");
+    click("presetButton");
+    click("saveMaskButton");
+    insist(rules.items()[0].toMap()["masks"].toList().size()==1 && rules.allowed()==1,"desktop saved mask");
+    click("recordButton");
+    insist(win->property("dialogOpen").toBool() && peer.state()=="paused","desktop waits for confirmation");
+    // Changing the encrypted file, even to another valid policy, invalidates the pending approval.
+    auto app=identify(QCoreApplication::applicationFilePath());
+    insist(privacy::write(dir+"/policy.dpapi",{{app,privacy::Denied}}),"external change");
+    click("confirmButton");
+    insist(peer.state()=="paused" && reader.count()==0,"stale approval not consumed");
+    rules.reload();
+    insist(!rules.allowed(),"updated rules invalidated");
+    insist(QMetaObject::invokeMethod(privacy,"setMode",Q_ARG(QVariant,QVariant(0)),
+           Q_ARG(QVariant,QVariant(2))),"second dialog");
+    click("presetButton");
+    click("saveMaskButton");
+    focus(sheet);
+    click("recordButton");
+    click("confirmButton");
+    insist(until([&]{return peer.state()=="running" && peer.info()["remaining"].toInt()==60;}),"desktop started");
+    insist(until([&]{return rows(2) && peer.info()["shots"].toInt()==1;},12000),"desktop frame");
+    click("recordButton");
+    insist(until([&]{return peer.state()=="paused" && !peer.busy();}),"desktop pause");
+    auto history=item("historyView");
+    insist(history->setProperty("query","时光机"),"desktop search");
+    auto photo=item("selectedPhoto");
+    insist(until([&]{return rows(1) && photo->property("status").toInt()==1;}),"desktop image decoded");
+    auto row=view.rows().first().toMap();
+    auto id=row["id"].toLongLong();
+    insist(row["picture"].toBool() && row["app"]=="TimeLensSample.exe","desktop selected photo");
+    insist(QMetaObject::invokeMethod(history,"toggleText"),"desktop inspect OCR");
+    insist(until([&]{return view.body().contains("时光机");}) && !view.body().contains("PRIVATE",Qt::CaseInsensitive)
+         && !view.body().contains(QString::number(sheet.shielded)),"desktop hidden text blocked");
+    insist(QMetaObject::invokeMethod(history,"pin"),"desktop favorite");
+    insist(until([&]{return rows(1) && view.rows()[0].toMap()["pinned"].toBool();}),"desktop favorite acknowledged");
+    auto previous=view.epoch();
+    click("deleteButton");
+    insist(win->property("dialogOpen").toBool() && !reader.image(id,false).isEmpty(),"delete confirmation");
+    click("confirmButton");
+    insist(until([&]{return peer.state()=="paused" && rows(0) && view.body().isEmpty()
+                   && reader.image(id,false).isEmpty();}) && view.epoch()>previous,"desktop delete and cache invalidation");
+    insist(reader.list("时光机",false,false).isEmpty() && reader.image(id,true).isEmpty(),"desktop index erase");
+    insist(!desktop.warnings,"clean QML integration");
+    win->hide();
+    qInfo()<<"PASS real QML consent, stale approval, mask, WGC, OCR, encrypted search, full image, pin and delete";
+}
+// A short resource trend from the dedicated child only. A focus change aborts
+// the run. These counters are never part of the normal recording protocol.
+int soak(Sheet& sheet) {
+    QTemporaryDir tmp(QDir::tempPath()+"/TimeLens-fixture-XXXXXX");
+    insist(tmp.isValid(),"isolated soak directory");
+    auto hwnd=HWND(sheet.winId());
+    Channel peer(Channel::Mode::Fixture,tmp.path(),quintptr(hwnd));
+    const auto path=tmp.filePath("policy.dpapi");
+    auto identity=identify(QCoreApplication::applicationFilePath());
+    insist(privacy::write(path,{{identity,privacy::Snapshot,{QRectF(0,.73,1,.27)}}}),"soak rules");
+    focus(sheet);
+    peer.reconnect();
+    insist(until([&]{return peer.state()=="paused";},12000),"recorder startup");
+    HANDLE process=OpenProcess(PROCESS_QUERY_INFORMATION,FALSE,DWORD(peer.fixtureRecorderPid()));
+    insist(process!=nullptr,"resource counters");
+    auto close=qScopeGuard([&]{CloseHandle(process);});
+    QJsonArray samples;
+    QElapsedTimer total;total.start();
+    {
+        History reader(tmp.path(),History::Access::ReadOnly);
+        for(int cycle=0;cycle<6;++cycle) {
+            insist(peer.begin(fileDigest(path)) && until([&]{return peer.state()=="running";}),"cycle start");
+            for(int i=0;i<5;++i) {
+                int n=cycle*5+i+1;
+                sheet.number=(n%2?7429:8613);
+                sheet.shielded=9300+n;
+                sheet.repaint();
+                QElapsedTimer timer;timer.start();
+                insist(until([&]{return peer.snapshot()["shots"].toInt()>=i+1 ||
+                    GetForegroundWindow()!=hwnd || peer.state()!="running";},13000),"capture timeout");
+                insist(GetForegroundWindow()==hwnd && peer.state()=="running","foreground unavailable");
+                auto saved=reader.list("",false,true);
+                insist(saved.size()==n,"unexpected photo count");
+                auto id=saved.first().toMap()["id"].toLongLong();
+                for(bool thumb:{false,true}) {
+                    auto img=QImage::fromData(reader.image(id,thumb));
+                    insist(!img.isNull() && img.pixelColor(img.width()/2,img.height()*9/10)==Qt::black,"mask failed");
+                }
+                insist(!reader.text(id).contains("PRIVATE",Qt::CaseInsensitive) &&
+                       !reader.text(id).contains(QString::number(sheet.shielded)),"hidden text");
+                PROCESS_MEMORY_COUNTERS memory{sizeof(memory)};
+                DWORD handles=0;
+                insist(GetProcessMemoryInfo(process,&memory,sizeof(memory)) &&
+                       GetProcessHandleCount(process,&handles),"counter read");
+                samples.append(QJsonObject{{"n",n},{"observed_ms",timer.elapsed()},{"handles",int(handles)},
+                    {"working_set",qint64(memory.WorkingSetSize)},{"peak",qint64(memory.PeakWorkingSetSize)}});
+            }
+            peer.pause();
+            insist(until([&]{return peer.state()=="paused" && !peer.busy();}),"soak pause");
+            const auto count=reader.count();
+            waitMs(270);
+            insist(count==reader.count(),"late write");
+        }
+        peer.erase(0,"clear");
+        insist(until([&]{return peer.state()=="paused" && reader.count()==0;}),"soak clear");
+    }
+    const auto elapsed=total.elapsed();
+    peer.shutdown();
+    insist(tmp.remove(),"soak cleanup");
+    QJsonObject data{{"frames",samples},{"elapsed_ms",elapsed},{"cycles",6},{"dpi",int(GetDpiForWindow(hwnd))},
+        {"fixture",true},{"qt",qVersion()},{"cleanup",true}};
+    qInfo().noquote()<<QJsonDocument(data).toJson(QJsonDocument::Compact);
+    return 0;
+}
 int verify(Sheet& sheet) {
     QTemporaryDir tmp(QDir::tempPath()+"/TimeLens-fixture-XXXXXX");
     insist(tmp.isValid(),"isolated folder");
@@ -103,6 +246,8 @@ int verify(Sheet& sheet) {
         peer.reconnect();
         insist(until([&]{return peer.state()=="paused";},12000),"paused on connect");
         insist(!peer.busy(),"idle connect");
+        insist(peer.snapshot()["packaged"].isBool() &&
+           peer.snapshot()["packaged"].toBool()==!packageIdentity().isEmpty(),"worker package identity");
     };
     auto stop=[&]{
         peer.pause();
@@ -149,6 +294,21 @@ int verify(Sheet& sheet) {
         insist(reader.list("PASSWORD",false,false).isEmpty() && shotCount()==1,"no sensitive write");
         sheet.secret=false;sheet.number=8613;sheet.repaint();
         insist(until([&]{return shotCount()==2;},12000),"changed frame");
+        auto safeCount=reader.count();
+        sheet.setWindowTitle("Test PASSWORD");
+        insist(until([&]{return reason()=="waiting";}),"sensitive title");
+        waitMs(750);
+        insist(reader.count()==safeCount && shotCount()==2,"no write under sensitive title");
+        auto hwnd=HWND(sheet.winId());
+        auto secretInput=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_PASSWORD,40,32,100,24,
+                                        hwnd,nullptr,GetModuleHandleW(nullptr),nullptr);
+        insist(secretInput!=nullptr,"synthetic protected field");
+        SetFocus(secretInput);
+        sheet.setWindowTitle("TimeLens Sample");
+        waitMs(1300);
+        insist(GetFocus()==secretInput && reason()=="waiting" && reader.count()==safeCount,"native protected field");
+        DestroyWindow(secretInput);
+        SetFocus(hwnd);
         Sheet unapproved(true);
         unapproved.setWindowTitle("TimeLens Other");
         focus(unapproved);
@@ -201,6 +361,7 @@ int verify(Sheet& sheet) {
         insist(reader.count()==before,"manual restart remains paused");
         peer.erase(0,"clear");
         insist(until([&]{return peer.state()=="paused" && reader.count()==0;}),"clear after reconnect");
+        verifyDesktop(sheet,peer,dir,reader);
     }
     peer.shutdown();
     insist(tmp.remove(),"cleanup");
@@ -210,15 +371,29 @@ int verify(Sheet& sheet) {
 }
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
-    const bool test=app.arguments().contains("--verify");
+    // Only the separate test package can opt into verification without a CLI argument.
+    const bool packagedTest=packageIdentity().startsWith("TimeLens.RecorderCheck_");
+    const bool repeat=app.arguments().contains("--soak") && !packagedTest;
+    const bool test=app.arguments().contains("--verify") || packagedTest || repeat;
     Sheet sheet(test);
     sheet.show();
     if(test) {
         app.setQuitOnLastWindowClosed(false);
         QTimer::singleShot(400,&app,[&]{
-            try {app.exit(verify(sheet));}
-            catch(const std::exception& e){qCritical()<<"Failed:"<<e.what();app.exit(1);}
-            catch(...){qCritical()<<"Fixture exception";app.exit(2);}
+            int code=2;
+            QString step="unexpected";
+            try {code=repeat?soak(sheet):verify(sheet);step="done";}
+            catch(const std::exception& e){qCritical()<<"Failed:"<<e.what();step=e.what();code=1;}
+            catch(...){qCritical()<<"Fixture exception";}
+            if(packagedTest)try {
+                auto folder=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+                QDir base(QString::fromWCharArray(folder.c_str()));
+                QSaveFile file(base.filePath("TimeLensRecorderCheck.json"));
+                auto report=QJsonDocument(QJsonObject{{"qt",qVersion()},{"packaged",true},
+                    {"passed",code==0},{"step",step}}).toJson();
+                if(!file.open(QIODevice::WriteOnly) || file.write(report)!=report.size() || !file.commit())code=4;
+            } catch(...) {code=5;}
+            app.exit(code);
         });
     }
     return app.exec();

@@ -29,6 +29,11 @@ Item {
             Setting { name: "紧急暂停"; value: platformUi.demo ? "示例空间不占用快捷键" : (platformUi.shortcut || "快捷键已被占用，请使用界面或托盘") }
             Setting { name: "关闭窗口"; value: platformUi.trayReady ? "暂停记录并收起到托盘" : "退出应用" }
             Setting { name: "暂停后恢复"; value: "需手动确认授权，重连或解锁不会自动开始" }
+            Setting {
+                name: "本地文字识别"
+                value: root.host.offline ? "等待记录进程" : control.info.packaged ?
+                    "Windows OCR  ·  已检测到包身份" : "Windows OCR  ·  便携版兼容性取决于系统"
+            }
             Setting { name: "本次记录"; value: (control.info.shots || 0)+" 张已保存    ·    "+(control.info.dropped || 0)+" 张跳过" }
             Item { width: parent.width; height: 37 }
             Item {

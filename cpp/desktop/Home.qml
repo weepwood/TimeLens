@@ -19,7 +19,7 @@ Window {
     readonly property bool expanded: page === 0 && timeline.expanded
     readonly property bool editable: (ready || offline) && !policy.broken
     readonly property bool canStart: ready && !control.busy && !editing && !platformUi.demo
-    readonly property bool dialogOpen: confirm.visible || privacy.picking
+    readonly property bool dialogOpen: concealed || confirm.visible || privacy.picking
     readonly property string reason: control.info.reason || ""
     readonly property string stateLabel: ({
         "offline": "进程已断开", "connecting": "正在连接", "starting": "正在启动",
@@ -27,14 +27,14 @@ Window {
         "stopping": "正在暂停", "erasing": "正在删除"
     })[control.state] || "未连接"
     readonly property var reasonMap: ({
-        waiting:"等待授权应用进入前台", settling:"等待窗口稳定", processing:"正在本机识别", saved:"已保存一张画面",
+        expired:"定时记录已结束", waiting:"等待授权应用进入前台", settling:"等待窗口稳定", processing:"正在本机识别", saved:"已保存一张画面",
         duplicate:"画面相似，已跳过", sensitive:"检测到敏感信息，已丢弃", blank:"未读到文字，已跳过",
         unavailable:"无法获取此窗口，已跳过", limit:"画面过大，已跳过", activity:"正在记录前台时段",
         idle:"空闲中，已停止采样", policy:"授权文件已变更，请重新读取", identity:"应用已更新，请重新添加",
         empty:"尚未选择授权应用", ocr:"识别失败，请检查中英文 OCR 语言组件",
         session:"当前会话不可用，请检查锁屏或远程连接", full:"已达到存储上限或磁盘空间不足",
         storage:"无法打开加密库，请检查密钥、文件与磁盘", connection:"与记录进程的连接已断开",
-        timeout:"记录进程响应超时", disconnected:"记录进程连接中断", busy:"仍在释放上次采集资源"
+        resources:"系统资源达到上限，已停止。请重新连接并确认授权。", timeout:"记录进程响应超时", disconnected:"记录进程连接中断", busy:"仍在释放上次采集资源"
     })
     readonly property string detail: control.state === "connecting" ? "连接本机记录进程"
         : control.state === "erasing" ? "请稍候" : control.state === "stopping" ? "已撤回采集授权"
@@ -42,6 +42,8 @@ Window {
           (policy.allowed ? "已授权 " + policy.allowed + " 个应用" : "默认排除所有应用")
     readonly property bool attention: offline || (ready &&
         ["policy","identity","session","full","empty","ocr","busy","storage"].includes(reason))
+    property bool concealed: false
+    property int minutes: 60
     property int page: 0
     property bool favorites: false
     property string prompt: ""
@@ -75,6 +77,7 @@ Window {
         timeline.stop()
         if (["remove", "recent", "clear"].includes(kind)) control.pause()
         if (kind === "start") {
+            minutes = 60
             if (!canStart || !policy.prepare()) {
                 navigate(1)
                 if (policy.message.length) toast(policy.message)
@@ -89,7 +92,7 @@ Window {
     function commit() {
         const kind = prompt
         if (kind === "start") {
-            if (policy.activate()) navigate(0)
+            if (policy.activate(minutes)) navigate(0)
             else { navigate(1); toast(policy.message) }
         } else if (kind === "discard") {
             privacy.cancelEdit()
@@ -110,21 +113,28 @@ Window {
         policy.cancel()
         privacy.conceal()
         timeline.stop()
-        timeline.reset()
         library.setVisible(false)
+        timeline.reset()
         toastTimer.stop()
     }
     onVisibleChanged: {
         if (!visible) hideContents()
-        else library.setVisible(page === 0)
+        else library.setVisible(page === 0 && !concealed)
     }
-    onPageChanged: library.setVisible(visible && page === 0)
+    onPageChanged: library.setVisible(visible && page === 0 && !concealed)
+    onVisibilityChanged: {
+        if (home.visibility === Window.Minimized && !platformUi.trayReady && activeRecord) control.pause()
+    }
     onClosing: function(event) {
         control.pause()
         if (platformUi.trayReady) { event.accepted = false; hide() }
     }
     Connections {
         target: platformUi
+        function onPrivacyRequested() {
+            home.concealed=true
+            home.hideContents()
+        }
         function onStopRequested() {
             confirm.close()
             policy.cancel()
@@ -144,6 +154,9 @@ Window {
     // Self-test and preview invoke the same handlers as the normal buttons.
     function exercise(step) {
         switch(step) {
+        case "apps": library.readApplications(); return true
+        case "oneApp": timeline.program="Code.exe"; timeline.apply(); return true
+        case "allApps": timeline.reset(); return true
         case "begin": timeline.query = "山野"; return true
         case "move":
             timeline.select(1)
@@ -151,6 +164,10 @@ Window {
             if (timeline.index !== 0) return false
             timeline.toggleText()
             return true
+        case "hit": return timeline.testHit()
+        case "photo": timeline.toggleText(); return !timeline.reading
+        case "preview-zoom": case "zoom": return timeline.testZoom()
+        case "shrink": timeline.toggleExpanded(); return !timeline.expanded
         case "star": timeline.pin(); navigate(3); return true
         case "miss": timeline.query = "NO_MATCH_2468"; return true
         case "rules": navigate(1); return page === 1
@@ -158,6 +175,8 @@ Window {
         case "settings": case "preview-settings": navigate(2); return page === 2
         case "return": navigate(0); return !favorites
         case "empty": return !timeline.rows.length && !timeline.expanded
+        case "conceal": case "preview-curtain": platformUi.conceal(); return concealed
+        case "reveal": reveal(); return !concealed
         case "preview-privacy": navigate(1); return true
         case "preview-mask": navigate(1); privacy.edit(0); return editing
         case "preview-confirm": navigate(1); ask("start"); return prompt === "start"
@@ -170,9 +189,23 @@ Window {
         return false
     }
 
+    function reveal() {
+        if (!platformUi.canReveal()) return
+        concealed=false
+        navigate(0)
+        library.setVisible(visible)
+    }
+    Shortcut { sequence: "Ctrl+Shift+L"; enabled: !home.concealed; onActivated: platformUi.conceal() }
+    Column {
+        visible: home.concealed; anchors.centerIn: parent; spacing: 18
+        Glyph { width: 42; anchors.horizontalCenter: parent.horizontalCenter; glyph: "lock"; ink: "#564bd6" }
+        Txt { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 22; font.bold: true; text: "历史已隐藏" }
+        Txt { anchors.horizontalCenter: parent.horizontalCenter; quiet: true; text: "重新显示后仍会保持暂停。" }
+        Action { anchors.horizontalCenter: parent.horizontalCenter; outline: true; label: "显示时间轴"; glyph: "eye"; onClicked: home.reveal() }
+    }
     Rectangle {
         id: rail
-        visible: !home.expanded
+        visible: !home.expanded && !home.concealed
         width: home.side; height: parent.height; color: "#f6f7fb"
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: "#e7e9f1" }
         Rectangle {
@@ -193,7 +226,15 @@ Window {
                 }
             }
         }
+        Action {
+            visible: !platformUi.demo
+            x: 12; y: status.y - 50; width: parent.width-24
+            typeSize: 13; glyph: "lock"; label: "隐藏历史"; hint: "暂停并隐藏  Ctrl + Shift + L"; leftAligned: true
+            enabled: !home.editing
+            onClicked: platformUi.conceal()
+        }
         Column {
+            id: status
             x: home.compact ? 14 : 18; width: parent.width - x*2
             anchors.bottom: parent.bottom; anchors.bottomMargin: 22; spacing: 12
             Rectangle { width: parent.width; height: 1; color: "#e1e4ee" }
@@ -212,8 +253,14 @@ Window {
                 text: platformUi.demo ? "仅包含合成画面，关闭后清空。"
                     : (home.activeRecord && control.info.app ? control.info.app + "\n" : "") + home.detail
             }
+            Txt {
+                visible: home.activeRecord && !!control.info.remaining
+                width: parent.width; font.pixelSize: 12; quiet: true
+                text: "约 " + (control.info.remaining || 0) + " 分钟后暂停"
+            }
             Action {
                 width: parent.width; height: 38
+                objectName: "recordButton"
                 filled: home.activeRecord; danger: home.activeRecord; outline: !filled
                 label: platformUi.demo ? "退出示例" : home.offline ? "重新连接" : home.activeRecord ? "立即暂停"
                         : !policy.allowed ? "设置授权" : "开始记录"
@@ -232,6 +279,7 @@ Window {
 
     Item {
         id: workspace
+        visible: !home.concealed
         x: home.expanded ? 16 : home.side + home.pad
         width: home.width - x - (home.expanded ? 16 : home.pad)
         height: home.height
@@ -249,8 +297,8 @@ Window {
             }
         }
         Rectangle { y: 79; width: parent.width; height: 1; color: "#e7e9f1"; visible: !home.expanded }
-        Timeline { id: timeline; host: home; anchors.fill: parent; visible: home.page === 0 }
-        Privacy { id: privacy; host: home; anchors.fill: parent; visible: home.page === 1 }
+        Timeline { objectName: "historyView"; id: timeline; host: home; anchors.fill: parent; visible: home.page === 0 }
+        Privacy { objectName: "privacyView"; id: privacy; host: home; anchors.fill: parent; visible: home.page === 1 }
         Preferences { host: home; anchors.fill: parent; visible: home.page === 2 }
     }
     Controls.Popup {
@@ -263,7 +311,7 @@ Window {
         property var titles: ({"start":"确认本次记录", "remove":"删除这条记录？", "recent":"删除最近 15 分钟？",
             "clear":"清空全部记录？", "discard":"放弃遮罩修改？","reset":"重置应用授权？","forget":"移除这条规则？"})
         property var copy: ({
-            start:"仅在下列应用处于前台时记录。截图包括整个窗口，遮罩后在本机识别文字。敏感信息过滤仍可能漏检。",
+            start:"授权适用于下列应用的所有合格前台窗口。截图覆盖整个窗口，遮罩后在本机识别文字。敏感信息可能漏检。",
             remove:"将删除选中的记录和关联图片、识别文字及收藏。此操作无法撤销。",
             recent:"将删除最近 15 分钟的所有记录，包括这段时间内仍在进行的完整活动时段和收藏。此操作无法撤销。",
             clear:"将删除此设备上的所有时间轴记录、图片、识别文字和收藏。应用规则会保留。此操作无法撤销。",
@@ -271,7 +319,7 @@ Window {
             reset:"将覆盖损坏的授权文件并排除所有应用。已保存的时间轴不受影响。",
             forget:"将移除此应用的规则和遮罩，以后默认排除。历史记录会保留。"
         })
-        width: 500; height: start ? 302 + Math.min(198, approvals.length*62) : 252
+        width: 500; height: start ? 354 + Math.min(198, approvals.length*62) : 252
         padding: 26
         modal: true; focus: true; closePolicy: Controls.Popup.CloseOnEscape
         Controls.Overlay.modal: Rectangle { color: "#660e1630" }
@@ -293,11 +341,33 @@ Window {
                     width: ListView.view.width - 8; height: 60; radius: 8; color: "#f7f8fb"
                     AppMark { x: 10; anchors.verticalCenter: parent.verticalCenter; appName: modelData.name }
                     Txt { x: 56; y: 9; width: parent.width - 244; font.bold: true; text: modelData.name }
-                    Txt { x: 56; y: 32; width: parent.width - 66; font.pixelSize: 12; elide: Text.ElideMiddle; quiet: true; text: modelData.path }
+                    Txt {
+                        id: appPath; x: 56; y: 32; width: parent.width - 66; font.pixelSize: 12; elide: Text.ElideMiddle
+                        quiet: true; text: modelData.path
+                        HoverHandler { id: pathHover }
+                        Controls.ToolTip {
+                            visible: pathHover.hovered && appPath.truncated && confirm.visible
+                            text: appPath.text; delay: 350; width: Math.min(implicitWidth,home.width-110)
+                            contentItem: Text { text: appPath.text; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; color: "#303756" }
+                        }
+                    }
                     Txt {
                         anchors.right: parent.right; anchors.rightMargin: 12; y: 9; font.pixelSize: 13
                         color: modelData.mode === 2 && !modelData.masks.length ? "#a34d13" : "#5045c4"
                         text: modelData.mode === 2 ? "截图与文字  ·  " + (modelData.masks.length ? modelData.masks.length+" 处遮罩" : "无遮罩") : "仅活动"
+                    }
+                }
+            }
+            Row {
+                visible: confirm.start; y: parent.height-150; spacing: 4
+                Txt { anchors.verticalCenter: parent.verticalCenter; text: "自动暂停"; font.bold: true; font.pixelSize: 13; width: 72 }
+                Repeater {
+                    model: [[15,"15 分钟"],[30,"30 分钟"],[60,"1 小时"],[120,"2 小时"],[0,"手动"]]
+                    Action {
+                        required property var modelData
+                        label: modelData[1]; active: home.minutes===modelData[0]
+                        typeSize: 13; padding: 10; height: 33
+                        onClicked: home.minutes=modelData[0]
                     }
                 }
             }
@@ -311,6 +381,7 @@ Window {
                 anchors.bottom: parent.bottom; anchors.right: parent.right; spacing: 10
                 Action { id: cancelBtn; label: "取消"; outline: true; onClicked: confirm.close() }
                 Action {
+                    objectName: "confirmButton"
                     filled: true; danger: !confirm.start
                     label: confirm.start ? "确认并开始" : home.prompt === "discard" ? "放弃修改" :
                            home.prompt === "reset" ? "重置授权" : home.prompt === "forget" ? "移除规则" : "确认删除"
@@ -319,6 +390,10 @@ Window {
                 }
             }
         }
+    }
+    Action {
+        visible: home.expanded && home.activeRecord && !home.concealed
+        x: 25; y: 25; filled: true; danger: true; glyph: "pause"; label: "立即暂停"; onClicked: platformUi.stopNow()
     }
     Timer { id: toastTimer; interval: 3200 }
     Rectangle {

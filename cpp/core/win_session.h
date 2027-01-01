@@ -5,7 +5,7 @@
 namespace tl {
 struct Target {
     privacy::Identity app;
-    quintptr hwnd=0;
+    quintptr hwnd=0, focus=0;
     quint32 pid=0, tid=0;
     quint64 created=0;
     QRect bounds;
@@ -16,6 +16,7 @@ struct Target {
 };
 privacy::Identity identify(const QString& path);
 QString executable(quint32 pid);
+QString packageIdentity();
 bool inputAllowed();
 bool idle();
 QList<privacy::Identity> visibleApps();

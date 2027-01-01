@@ -18,7 +18,8 @@ Channel::Channel(Mode m,QString dir,quintptr hwnd):mode(m),root(dir),fixture(hwn
     });
     connect(&beat,&QTimer::timeout,this,[this]{
         if(!queued.isEmpty()) {
-            if(clock.elapsed()-queued.head().time>wire::OwnerTimeout)fail("timeout");
+            auto limit=phase=="erasing" || phase=="connecting" ? wire::MaintenanceTimeout:wire::OwnerTimeout;
+            if(clock.elapsed()-queued.head().time>limit)fail("timeout");
             return;
         }
         if(phase=="running" || phase=="paused")write("ping");
@@ -90,10 +91,10 @@ bool Channel::write(QString name,QJsonObject fields) {
     queued.enqueue({serial,name,clock.elapsed()});
     return true;
 }
-bool Channel::begin(const QByteArray& hash) {
-    if(mode==Mode::Sandbox || phase!="paused" || busy() || !wire::token(QString::fromLatin1(hash)))return false;
+bool Channel::begin(const QByteArray& hash,int minutes) {
+    if(!wire::validMinutes(minutes) || mode==Mode::Sandbox || phase!="paused" || busy() || !wire::token(QString::fromLatin1(hash)))return false;
     if(!consent || !SetEvent(consent)){fail("connection");return false;}
-    if(!write("start",{{"policy",QString::fromLatin1(hash)}}))return false;
+    if(!write("start",{{"policy",QString::fromLatin1(hash)},{"minutes",minutes}}))return false;
     barrier=serial;
     phase="starting";
     emit changed();
@@ -131,17 +132,18 @@ void Channel::receive() {
         auto message=QJsonDocument::fromJson(bytes.left(n)).object();
         bytes.remove(0,n+1);
         auto item=queued.dequeue();
-        if(message["id"].toInt(-1)!=item.id || message["v"].toInt()!=wire::Version)
-            return fail("connection");
-        if(message.contains("error"))return fail("storage");
-        if(!message["running"].isBool() || !message["busy"].isBool() ||
-           !message["reason"].isString() || !message["revision"].isDouble())return fail("connection");
-        if(item.id<barrier)continue;
+        switch(wire::classify(message,item.id,barrier)) {
+            case wire::Response::Reject: return fail("connection");
+            case wire::Response::StorageError: return fail("storage");
+            case wire::Response::Stale: continue;
+            case wire::Response::Accept: break;
+        }
         message.remove("id");
         const bool active=message["running"].toBool();
         if(active && (item.operation=="hello" || item.operation=="pause" ||
            !consent || WaitForSingleObject(consent,0)!=WAIT_OBJECT_0))return fail("connection");
         if(!active && consent)ResetEvent(consent);
+        if(!active && message["reason"]=="resources")return fail("resources");
         const bool refresh=last["revision"]!=message["revision"] || item.operation=="hello" ||
                           (phase!="paused" && !active);
         const QString next=active?"running":"paused";

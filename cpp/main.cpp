@@ -10,6 +10,8 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QScopeGuard>
 #include <future>
 #include <algorithm>
 #include <windows.h>
@@ -29,6 +31,27 @@ static QJsonObject run(quintptr id, QByteArray mode) {
     QJsonObject result;
     try {
         if(mode=="--compare" || mode=="--stress") return benchmark(id,mode=="--compare");
+        if(mode=="--resources") {
+            winrt::init_apartment();
+            auto close=qScopeGuard([]{winrt::uninit_apartment();});
+            QImage bitmap;
+            for(auto part:{"capture","ocr"}) {
+                QJsonArray counters;
+                for(int i=0;i<14;++i){
+                    if(QByteArray(part)=="capture")captureSeries(id,[&](QImage image,qint64){
+                        maskAndHash(image);bitmap=std::move(image);
+                    },1);
+                    else require(!recognize(bitmap).isEmpty(),"ocr");
+                    Sleep(60);
+                    DWORD handles=0;
+                    require(GetProcessHandleCount(GetCurrentProcess(),&handles),"handles");
+                    counters.append(int(handles));
+                }
+                result[part]=counters;
+            }
+            result["pass"]=true;
+            return result;
+        }
         QElapsedTimer timer;
         QImage image;
         QByteArray digest;
@@ -90,7 +113,7 @@ int main(int argc, char** argv) {
     UINT32 length = 0;
     bool packaged = GetCurrentPackageFullName(&length,nullptr)==ERROR_INSUFFICIENT_BUFFER;
     QByteArray mode=argc==2?argv[1]:"";
-    if (!packaged && mode!="--compare" && mode!="--stress" && mode!="--probe" && mode!="--scroll" && mode!="--compat") {
+    if (!packaged && mode!="--resources" && mode!="--compare" && mode!="--stress" && mode!="--probe" && mode!="--scroll" && mode!="--compat") {
         qInfo() << "Use --vault, --probe, --compat, --scroll, --stress or --compare (captures only its own synthetic window)";
         return 2;
     }

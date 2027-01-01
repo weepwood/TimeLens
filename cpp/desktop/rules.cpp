@@ -156,9 +156,9 @@ bool Rules::prepare() {
     warn({});
     return true;
 }
-bool Rules::activate() {
+bool Rules::activate(int minutes) {
     const auto hash=std::exchange(prepared,{});
     if(hash.isEmpty() || hash!=digest || !unchanged())return warn("授权有变化，已取消本次启动。请重新读取。");
-    if(!channel.begin(hash))return warn("进程尚未就绪，请稍后重新确认。");
+    if(!channel.begin(hash,minutes))return warn("进程尚未就绪，请稍后重新确认。");
     return true;
 }

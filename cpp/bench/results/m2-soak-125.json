@@ -1,0 +1,220 @@
+{
+  "cleanup": true,
+  "cycles": 6,
+  "dpi": 120,
+  "elapsed_ms": 32657,
+  "fixture": true,
+  "frames": [
+    {
+      "handles": 527,
+      "n": 1,
+      "observed_ms": 1580,
+      "peak": 78528512,
+      "working_set": 66244608
+    },
+    {
+      "handles": 531,
+      "n": 2,
+      "observed_ms": 892,
+      "peak": 79556608,
+      "working_set": 66756608
+    },
+    {
+      "handles": 533,
+      "n": 3,
+      "observed_ms": 979,
+      "peak": 79556608,
+      "working_set": 66940928
+    },
+    {
+      "handles": 535,
+      "n": 4,
+      "observed_ms": 917,
+      "peak": 79777792,
+      "working_set": 67035136
+    },
+    {
+      "handles": 537,
+      "n": 5,
+      "observed_ms": 746,
+      "peak": 79966208,
+      "working_set": 66682880
+    },
+    {
+      "handles": 539,
+      "n": 6,
+      "observed_ms": 1138,
+      "peak": 80076800,
+      "working_set": 67284992
+    },
+    {
+      "handles": 541,
+      "n": 7,
+      "observed_ms": 950,
+      "peak": 80404480,
+      "working_set": 67014656
+    },
+    {
+      "handles": 543,
+      "n": 8,
+      "observed_ms": 1088,
+      "peak": 80404480,
+      "working_set": 67063808
+    },
+    {
+      "handles": 543,
+      "n": 9,
+      "observed_ms": 933,
+      "peak": 80404480,
+      "working_set": 67575808
+    },
+    {
+      "handles": 545,
+      "n": 10,
+      "observed_ms": 963,
+      "peak": 80732160,
+      "working_set": 67166208
+    },
+    {
+      "handles": 547,
+      "n": 11,
+      "observed_ms": 1046,
+      "peak": 80732160,
+      "working_set": 67833856
+    },
+    {
+      "handles": 551,
+      "n": 12,
+      "observed_ms": 1129,
+      "peak": 83189760,
+      "working_set": 67244032
+    },
+    {
+      "handles": 553,
+      "n": 13,
+      "observed_ms": 733,
+      "peak": 83189760,
+      "working_set": 68890624
+    },
+    {
+      "handles": 555,
+      "n": 14,
+      "observed_ms": 934,
+      "peak": 83279872,
+      "working_set": 68030464
+    },
+    {
+      "handles": 557,
+      "n": 15,
+      "observed_ms": 946,
+      "peak": 83382272,
+      "working_set": 68968448
+    },
+    {
+      "handles": 557,
+      "n": 16,
+      "observed_ms": 1075,
+      "peak": 83447808,
+      "working_set": 68227072
+    },
+    {
+      "handles": 559,
+      "n": 17,
+      "observed_ms": 748,
+      "peak": 83546112,
+      "working_set": 69087232
+    },
+    {
+      "handles": 563,
+      "n": 18,
+      "observed_ms": 718,
+      "peak": 84058112,
+      "working_set": 69664768
+    },
+    {
+      "handles": 563,
+      "n": 19,
+      "observed_ms": 1122,
+      "peak": 84058112,
+      "working_set": 69619712
+    },
+    {
+      "handles": 567,
+      "n": 20,
+      "observed_ms": 947,
+      "peak": 84480000,
+      "working_set": 70070272
+    },
+    {
+      "handles": 567,
+      "n": 21,
+      "observed_ms": 1107,
+      "peak": 84537344,
+      "working_set": 69165056
+    },
+    {
+      "handles": 571,
+      "n": 22,
+      "observed_ms": 1147,
+      "peak": 84541440,
+      "working_set": 69136384
+    },
+    {
+      "handles": 571,
+      "n": 23,
+      "observed_ms": 919,
+      "peak": 84574208,
+      "working_set": 69165056
+    },
+    {
+      "handles": 573,
+      "n": 24,
+      "observed_ms": 947,
+      "peak": 84574208,
+      "working_set": 69042176
+    },
+    {
+      "handles": 577,
+      "n": 25,
+      "observed_ms": 1117,
+      "peak": 84926464,
+      "working_set": 74272768
+    },
+    {
+      "handles": 577,
+      "n": 26,
+      "observed_ms": 1086,
+      "peak": 85049344,
+      "working_set": 69468160
+    },
+    {
+      "handles": 581,
+      "n": 27,
+      "observed_ms": 1087,
+      "peak": 85049344,
+      "working_set": 74371072
+    },
+    {
+      "handles": 585,
+      "n": 28,
+      "observed_ms": 950,
+      "peak": 85049344,
+      "working_set": 69521408
+    },
+    {
+      "handles": 585,
+      "n": 29,
+      "observed_ms": 921,
+      "peak": 85086208,
+      "working_set": 74412032
+    },
+    {
+      "handles": 587,
+      "n": 30,
+      "observed_ms": 1146,
+      "peak": 85086208,
+      "working_set": 69566464
+    }
+  ],
+  "qt": "6.10.3"
+}

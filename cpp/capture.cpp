@@ -13,6 +13,8 @@
 #include "probe.h"
 #include "core/frame.h"
 #include <QElapsedTimer>
+#include <QScopeGuard>
+#include <mutex>
 
 using namespace winrt;
 using namespace winrt::Windows::Graphics::Capture;
@@ -41,17 +43,31 @@ static void readWindow(quintptr id, const FrameHandler& consume, int count,
     if(stats) stats->insert("target_ms",timer.elapsed());
     const auto initial=item.Size();
     require(initial.Width>0 && initial.Height>0 && qint64(initial.Width)*initial.Height<=16777216,"frame size");
-    com_ptr<ID3D11Device> gpu;
-    com_ptr<ID3D11DeviceContext> context;
-    check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+    // Retain only the hardware device. Each consent ticket owns its own target,
+    // frame pool, session and CPU staging texture.
+    static std::mutex gate;
+    static com_ptr<ID3D11Device> gpu;
+    std::lock_guard lock(gate);
+    static com_ptr<::IInspectable> inspectable;
+    if(gpu && FAILED(gpu->GetDeviceRemovedReason())){
+        inspectable=nullptr;
+        gpu=nullptr;
+    }
+    if(!gpu)check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
-        gpu.put(), nullptr, context.put()));
-    com_ptr<::IInspectable> inspectable;
-    check_hresult(CreateDirect3D11DeviceFromDXGIDevice(gpu.as<IDXGIDevice>().get(), inspectable.put()));
+        gpu.put(), nullptr, nullptr));
+    com_ptr<ID3D11DeviceContext> context;
+    gpu->GetImmediateContext(context.put());
+    auto flush=qScopeGuard([&]{context->ClearState();context->Flush();});
+    if(!inspectable)check_hresult(CreateDirect3D11DeviceFromDXGIDevice(gpu.as<IDXGIDevice>().get(), inspectable.put()));
     if(stats) stats->insert("device_ready_ms",timer.elapsed());
     auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         inspectable.as<Direct3D11::IDirect3DDevice>(), DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
     auto session = pool.CreateCaptureSession(item);
+    auto cleanup=qScopeGuard([&]{
+        try {session.Close();}catch(...){}
+        try {pool.Close();}catch(...){}
+    });
     session.IsCursorCaptureEnabled(false);
     auto ready = std::make_shared<handle>(CreateEventW(nullptr,FALSE,FALSE,nullptr));
     require(bool(*ready),"frame event");
@@ -95,9 +111,7 @@ static void readWindow(quintptr id, const FrameHandler& consume, int count,
         consume(std::move(image), timer.elapsed());
         timer.restart();
     }
-    session.Close();
     revoke.revoke();
-    pool.Close();
 }
 
 void captureSeries(quintptr id,const FrameHandler& consume,int count,QJsonObject* stats) {

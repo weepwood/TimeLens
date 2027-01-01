@@ -1,0 +1,6 @@
+{
+  "name": "timelens-desktop",
+  "version-string": "0.2.0",
+  "builtin-baseline": "e9adee4ffe1961b5fcb1376b7c330f996067612b",
+  "dependencies": ["openssl"]
+}

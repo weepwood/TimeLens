@@ -11,6 +11,8 @@ Item {
     property string app: ""
     property int selected: -1
     readonly property bool isCard: app.toLowerCase() === "timelenssample.exe"
+    readonly property bool presetApplied: regions.some(r => r.left===0 && r.right===1 &&
+        (isCard ? r.top<=.73 && r.bottom===1 : r.top===0 && r.bottom>=.15))
     readonly property bool dirty: initialRegions !== JSON.stringify(regions)
     signal saveRequested()
     signal backRequested()
@@ -31,6 +33,8 @@ Item {
         const left = Math.max(0,Math.min(x1,x2)), top = Math.max(0,Math.min(y1,y2))
         const right = Math.min(1,Math.max(x1,x2)), bottom = Math.min(1,Math.max(y1,y2))
         if (regions.length >= 12 || !(right>left && bottom>top)) return
+        const twin = regions.findIndex(r => r.left===left && r.top===top && r.right===right && r.bottom===bottom)
+        if (twin>=0) { selected=twin; return }
         change(regions.concat([{left, top, right, bottom}]))
     }
     function undo() {
@@ -45,7 +49,7 @@ Item {
         y: 22; anchors.right: parent.right; spacing: 10
         Action { glyph: "left"; label: "返回规则"; onClicked: root.backRequested() }
         Action {
-            glyph: "check"; label: root.enabling ? "保存并授权截图" : "保存遮罩"
+            objectName: "saveMaskButton"; glyph: "check"; label: root.enabling ? "保存并授权截图" : "保存遮罩"
             filled: true; enabled: root.dirty || root.enabling
             onClicked: root.saveRequested()
         }
@@ -141,8 +145,8 @@ Item {
             width: parent.width; anchors.bottom: parent.bottom; spacing: 6
             Action {
                 width: parent.width-5; outline: true; typeSize: 13
-                label: root.isCard ? "遮住底部测试区" : "遮住顶部 15%"
-                enabled: root.regions.length<12
+                objectName: "presetButton"; label: root.presetApplied ? "已应用预设" : root.isCard ? "遮住底部测试区" : "遮住顶部 15%"
+                enabled: root.regions.length<12 && !root.presetApplied
                 onClicked: root.isCard ? root.addRect(0,.73,1,1) : root.addRect(0,0,1,.15)
             }
             Row {

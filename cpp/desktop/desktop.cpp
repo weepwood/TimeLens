@@ -1,6 +1,4 @@
-#include "rules.h"
-#include "shell.h"
-#include "library.h"
+#include "window.h"
 #include "core/protection.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -31,11 +29,18 @@ bool desktopTest(QQuickWindow* win,tl::Channel& peer,Rules& rules,Library& view)
 #define VERIFY(condition) do {if(!(condition)){qCritical()<<"desktop check failed"<<__LINE__;return false;}}while(false)
     auto rows=[&](int n){return !view.loading() && view.rows().size()==n;};
     VERIFY(until([&]{return peer.state()=="paused" && rows(7);}));
+    VERIFY(action(win,"apps") && until([&]{return view.applications().size()==4;}));
+    VERIFY(action(win,"oneApp") && until([&]{return rows(2);}));
+    VERIFY(action(win,"allApps") && until([&]{return rows(7);}));
     VERIFY(action(win,"begin"));
     VERIFY(until([&]{return rows(2);}));
     VERIFY(action(win,"move"));
     VERIFY(until([&]{return !view.body().isEmpty();}));
-    VERIFY(view.body().contains("山野"));
+    VERIFY(view.body().contains("山野") && view.hits().size()==1);
+    VERIFY(until([&]{return action(win,"hit");}));
+    VERIFY(action(win,"photo") && view.body().isEmpty() && view.hits().isEmpty());
+    VERIFY(until([&]{return action(win,"zoom");}));
+    VERIFY(action(win,"shrink"));
     VERIFY(action(win,"star"));
     VERIFY(until([&]{return rows(3);}));
     VERIFY(action(win,"miss"));
@@ -47,11 +52,14 @@ bool desktopTest(QQuickWindow* win,tl::Channel& peer,Rules& rules,Library& view)
     VERIFY(action(win,"mask"));
     rules.reload();
     VERIFY(rules.items()[0].toMap()["masks"].toList().size()==1);
-    VERIFY(rules.prepare() && !rules.activate() && peer.state()=="paused");
+    VERIFY(rules.prepare() && !rules.activate(15) && peer.state()=="paused");
     VERIFY(rules.update(0,-1) && !rules.allowed());
     VERIFY(action(win,"settings"));
     VERIFY(action(win,"return"));
     VERIFY(until([&]{return rows(7);}));
+    VERIFY(action(win,"conceal") && rows(0) && view.body().isEmpty());
+    VERIFY(action(win,"reveal"));
+    VERIFY(until([&]{return rows(7) && peer.state()=="paused";}));
     peer.killForTest();
     VERIFY(until([&]{return peer.state()=="offline" && rows(0);}));
     VERIFY(until([&]{peer.reconnect();return peer.state()=="paused" && rows(7);}));
@@ -109,30 +117,15 @@ int main(int argc,char** argv) {
         return 4;
     }
     tl::Channel peer(isolated?tl::Channel::Mode::Sandbox:tl::Channel::Mode::Local,root);
-    Rules rules(root+"/policy.dpapi",peer,isolated);
-    Library view(root);
-    Shell platform(peer,isolated,examples && !test);
-    QObject::connect(&peer,&tl::Channel::changed,&view,[&]{
-        if(peer.state()=="offline" || peer.state()=="erasing")view.connected(false);
-        else if(peer.state()=="paused" || peer.state()=="running")view.connected(true);
-    });
-    QObject::connect(&peer,&tl::Channel::refreshed,&view,&Library::refresh);
-    QQmlApplicationEngine engine;
-    bool warnings=false;
-    QObject::connect(&engine,&QQmlEngine::warnings,&app,[&]{warnings=true;});
-    engine.addImageProvider("history",view.provider());
-    engine.rootContext()->setContextProperty("control",&peer);
-    engine.rootContext()->setContextProperty("platformUi",&platform);
-    engine.rootContext()->setContextProperty("policy",&rules);
-    engine.rootContext()->setContextProperty("library",&view);
-    engine.load(QUrl("qrc:/desktop/Home.qml"));
-    if(engine.rootObjects().isEmpty())return 2;
-    auto win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    Desktop desktop(peer,root,isolated,examples && !test);
+    auto* win=desktop.window;
+    auto& rules=desktop.rules;
+    auto& view=desktop.view;
+    auto& warnings=desktop.warnings;
     if(!win)return 2;
     if(args.contains("--compact"))win->resize(920,630);
     if(args.contains("--wide"))win->resize(1440,900);
-    platform.attach(win);
-    auto done=qScopeGuard([&]{platform.detach();peer.shutdown();});
+    auto done=qScopeGuard([&]{peer.shutdown();});
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&peer,&tl::Channel::pause);
     win->show();
     QTimer::singleShot(0,&peer,&tl::Channel::reconnect);
@@ -144,8 +137,13 @@ int main(int argc,char** argv) {
         }
         if(!until([&]{return peer.state()=="paused" && !view.loading() &&
                     (!examples || view.rows().size()==7);}))return app.exit(12);
-        for(auto mode:QStringList{"privacy","mask","settings","confirm","text","search","enlarge","favorite","activity"})
-            if(args.contains("--"+mode) && !action(win,"preview-"+mode))return app.exit(13);
+        for(auto mode:QStringList{"privacy","mask","settings","confirm","search","favorite","activity","text","enlarge","zoom","curtain"}) {
+            if(!args.contains("--"+mode))continue;
+            if(QString(mode)=="zoom"){
+                if(!until([&]{return action(win,"preview-zoom");}))return app.exit(13);
+            } else if(!action(win,"preview-"+mode))return app.exit(13);
+            if(QString(mode)=="search" && !until([&]{return !view.loading();}))return app.exit(13);
+        }
         QTimer::singleShot(900,&app,[&]{
             auto path=QCoreApplication::applicationDirPath()+"/preview.png";
             auto image=win->grabWindow();

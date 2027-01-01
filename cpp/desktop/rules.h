@@ -27,7 +27,7 @@ public:
     Q_INVOKABLE bool update(int i,int mode);
     Q_INVOKABLE bool storeMasks(int index,const QVariantList& boxes,bool enable);
     Q_INVOKABLE bool prepare();
-    Q_INVOKABLE bool activate();
+    Q_INVOKABLE bool activate(int minutes);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE bool resetBroken();
 signals:

@@ -22,12 +22,13 @@ public:
     QVariantMap info()const{return last.toVariantMap();}
     bool busy()const{return last["busy"].toBool();}
     const QJsonObject& snapshot()const{return last;}
-    bool begin(const QByteArray& policyHash);
+    bool begin(const QByteArray& policyHash,int minutes=60);
     Q_INVOKABLE void pause();
     Q_INVOKABLE void reconnect();
     Q_INVOKABLE void pin(qint64 id,bool value);
     Q_INVOKABLE void erase(qint64 id,QString scope);
     void shutdown();
+    qint64 fixtureRecorderPid()const{return mode==Mode::Fixture ? worker.processId():0;}
     void killForTest();
     void heartbeatForTest(bool enabled);
     void invalidateForTest();

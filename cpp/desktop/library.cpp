@@ -7,6 +7,33 @@
 
 namespace {
 qint64 rowId(const QVariant& row){return row.toMap().value("id").toLongLong();}
+// Keep text plain and selectable. Map the literal hits to UTF-16 offsets in
+// the original OCR, never to the transformed text in the full-text index.
+QVariantList findHits(const QString& body,const QString& query) {
+    auto terms=query.simplified().split(' ',Qt::SkipEmptyParts);
+    terms.removeDuplicates();
+    QVariantList result;
+    if(terms.isEmpty() || terms.size()>12)return result;
+    QList<qsizetype> positions;
+    for(const auto& term:terms)positions.append(body.indexOf(term,0,Qt::CaseInsensitive));
+    qsizetype cursor=0;
+    while(result.size()<512) {
+        qsizetype at=body.size(),size=0;
+        for(qsizetype i=0;i<terms.size();++i) {
+            auto& next=positions[i];
+            if(next<0)continue;
+            if(next<cursor)next=body.indexOf(terms[i],cursor,Qt::CaseInsensitive);
+            if(next>=0 && (next<at || (next==at && terms[i].size()>size))){
+                at=next;
+                size=terms[i].size();
+            }
+        }
+        if(!size)break;
+        cursor=at+size;
+        result.append(QVariantMap{{"start",int(at)},{"end",int(cursor)}});
+    }
+    return result;
+}
 QImage blank() {
     QImage result(1,1,QImage::Format_ARGB32);
     result.fill(Qt::transparent);
@@ -102,7 +129,12 @@ void Library::clearEntries(){
     ++detail;
     images->revoke();
     entries.clear();
+    if(!programs.isEmpty()){
+        programs.clear();
+        emit applicationsChanged();
+    }
     text.clear();
+    matches.clear();
     notice.clear();
     pending=hasNext=again=false;
     emit bodyChanged();
@@ -128,12 +160,30 @@ void Library::setVisible(bool visible) {
     showing=visible;
     if(!showing)clear();else refresh();
 }
-void Library::filter(QString query,bool pins,bool pictures,int offset) {
+void Library::readApplications(){
+    if(!online || !showing)return;
+    const auto stamp=revision.load();
+    QMetaObject::invokeMethod(worker,[this,stamp]{
+        if(stamp!=revision)return;
+        QStringList values;
+        try {
+            if(!reader)reader=std::make_unique<tl::History>(folder,tl::History::Access::ReadOnly);
+            values=reader->applications();
+        }catch(...){reader.reset();}
+        QMetaObject::invokeMethod(this,[this,stamp,values=std::move(values)]{
+            if(stamp!=revision || programs==values)return;
+            programs=values;
+            emit applicationsChanged();
+        },Qt::QueuedConnection);
+    },Qt::QueuedConnection);
+}
+void Library::filter(QString query,bool pins,bool pictures,int offset,QString program) {
     query=query.left(128).trimmed();
-    if(needle==query && onlyPins==pins && onlyPhotos==pictures && days==offset)return;
+    if(needle==query && onlyPins==pins && onlyPhotos==pictures && days==offset && appFilter==program)return;
     needle=query;
     onlyPins=pins;
     onlyPhotos=pictures;
+    appFilter=program;
     days=qBound(-1,offset,7);
     cursors={0};
     clearEntries();
@@ -167,15 +217,16 @@ void Library::schedule(int ms){
 void Library::load() {
     const auto stamp=revision.load();
     const auto date=days<0?QDate():QDate::currentDate().addDays(-days);
-    QMetaObject::invokeMethod(worker,[this,stamp,date,term=needle,pins=onlyPins,pictures=onlyPhotos,before=cursors.last()]{
+    QMetaObject::invokeMethod(worker,[this,stamp,date,term=needle,pins=onlyPins,pictures=onlyPhotos,before=cursors.last(),app=appFilter]{
         if(stamp!=revision)return;
         QVariantList items;
         QString error;
         if(term.simplified().split(' ',Qt::SkipEmptyParts).size()>12)error="一次最多搜索 12 个关键词。";
         else try {
             if(!reader)reader=std::make_unique<tl::History>(folder,tl::History::Access::ReadOnly);
-            items=reader->list(term,pins,pictures,before,date);
+            items=reader->list(term,pins,pictures,before,date,[this,stamp]{return stamp==revision;},app);
         }catch(...) {
+            if(stamp!=revision)return;
             reader.reset();
             error="暂时无法读取本地记录，请重试。";
         }
@@ -203,17 +254,20 @@ void Library::load() {
 void Library::showText(qint64 id) {
     auto token=++detail;
     text.clear();
+    matches.clear();
     emit bodyChanged();
     if(!id || !showing || !online || std::none_of(entries.begin(),entries.end(),
           [id](const auto& r){return rowId(r)==id && r.toMap()["picture"].toBool();}))return;
-    QMetaObject::invokeMethod(worker,[this,id,token]{
+    QMetaObject::invokeMethod(worker,[this,id,token,query=needle]{
         if(detail!=token)return;
         QString result;
         try {if(reader)result=reader->text(id);}
         catch(...){result="读取失败，请重新打开这条记录。";}
-        QMetaObject::invokeMethod(this,[this,token,result]{
+        auto hits=findHits(result,query);
+        QMetaObject::invokeMethod(this,[this,token,result,hits=std::move(hits)]{
             if(detail!=token)return;
             text=result;
+            matches=hits;
             emit bodyChanged();
         },Qt::QueuedConnection);
     },Qt::QueuedConnection);

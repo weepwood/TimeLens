@@ -23,9 +23,11 @@ public:
     int erase(qint64 id,qint64 since);
     int prune(qint64 now);
     qint64 usedBytes() const;
+    static bool withinBudget(qint64 used,qint64 available,qint64 extra);
     bool writable(qint64 extra=0) const;
     QVariantList list(const QString& query,bool favorites,bool pictures,qint64 before=0,
-                      const QDate& day={}) const;
+                      const QDate& day={},const Guard& current={},const QString& program={}) const;
+    QStringList applications() const;
     QByteArray image(qint64 id,bool thumbnail) const;
     QString text(qint64 id) const;
     qint64 count() const;

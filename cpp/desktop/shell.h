@@ -66,6 +66,7 @@ public:
         };
         menu.addAction("打开 TimeLens",this,show);
         auto stop=menu.addAction("立即暂停",this,&Shell::stopNow);
+        menu.addAction("暂停并遮住历史",this,&Shell::conceal);
         menu.addSeparator();
         menu.addAction("退出 TimeLens",this,[this]{stopNow();qApp->quit();});
         tray.setContextMenu(&menu);
@@ -100,7 +101,7 @@ public:
         if(m->message==WM_QUERYENDSESSION || m->message==WM_WTSSESSION_CHANGE ||
            (m->message==WM_POWERBROADCAST && (m->wParam==PBT_APMSUSPEND ||
               m->wParam==PBT_APMRESUMEAUTOMATIC || m->wParam==PBT_APMRESUMESUSPEND))) {
-            stopNow();
+            conceal();
             if(window && available)window->hide();
         }
         return false;
@@ -114,7 +115,10 @@ public:
         if(sandbox)return false;
         return QProcess::startDetached(QCoreApplication::applicationDirPath()+"/TimeLensSample.exe",QStringList{});
     }
+    Q_INVOKABLE bool canReveal()const{return sandbox || tl::inputAllowed();}
+    Q_INVOKABLE void conceal(){channel.pause();emit privacyRequested();}
     Q_INVOKABLE void stopNow(){channel.pause();emit stopRequested();}
 signals:
     void stopRequested();
+    void privacyRequested();
 };

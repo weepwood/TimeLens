@@ -1,0 +1,86 @@
+{
+    "by_app": {
+        "first": 8.0633,
+        "max": 3.8609,
+        "median": 2.4386,
+        "p95": 3.8147
+    },
+    "cleanup": true,
+    "common_fts": {
+        "first": 4.2659,
+        "max": 2.3944,
+        "median": 1.5142,
+        "p95": 1.9933
+    },
+    "deep_page": {
+        "first": 0.81,
+        "max": 1.0127,
+        "median": 0.6113,
+        "p95": 0.7191
+    },
+    "delete_reopen": true,
+    "fts_miss": {
+        "first": 0.0945,
+        "max": 0.096,
+        "median": 0.085,
+        "p95": 0.0904
+    },
+    "image": {
+        "first": 1.8655,
+        "max": 2.3039,
+        "median": 2.0183,
+        "p95": 2.3029
+    },
+    "insert_total_ms": 267101,
+    "iterations": 25,
+    "latest": {
+        "first": 1.5218,
+        "max": 1.0151,
+        "median": 0.674,
+        "p95": 0.794
+    },
+    "mixed": {
+        "first": 4.8484,
+        "max": 1.7176,
+        "median": 1.3837,
+        "p95": 1.585
+    },
+    "peak_bytes": 32747520,
+    "qt": "6.10.3",
+    "rare_fts": {
+        "first": 9.3779,
+        "max": 3.1349,
+        "median": 2.5721,
+        "p95": 3.0398
+    },
+    "remove_ms": 81,
+    "reopen_ms": 105,
+    "rows": 100000,
+    "short_common": {
+        "first": 0.9875,
+        "max": 4.516,
+        "median": 1.6878,
+        "p95": 2.2915
+    },
+    "short_miss": {
+        "first": 0.1212,
+        "max": 0.1011,
+        "median": 0.0906,
+        "p95": 0.0991
+    },
+    "short_rare": {
+        "first": 0.578,
+        "max": 0.8484,
+        "median": 0.2382,
+        "p95": 0.3472
+    },
+    "source": "synthetic 640x360, 32 reusable patterns, supplied mixed text",
+    "thumb": {
+        "first": 4.8605,
+        "max": 0.9932,
+        "median": 0.6203,
+        "p95": 0.6585
+    },
+    "units": "milliseconds",
+    "used_bytes": 491241472
+}

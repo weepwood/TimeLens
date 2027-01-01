@@ -1,6 +1,7 @@
 #pragma once
 #include "core/history.h"
 #include "monitor.h"
+#include "timing.h"
 #include <future>
 namespace tl {
 struct Owner {
@@ -24,15 +25,17 @@ class Session {
     quint64 heartbeat=0,lastPoll=0,nextPoll=0,nextPurge=0;
     int revision=0,shots=0,dropped=0,lastChanged=0;
     Target current;
-    quint64 currentEpoch=0,since=0,nextFrame=0,nextActivity=0;
-    qint64 wall=0,activityId=0;
+    quint64 currentEpoch=0;
+    qint64 activityId=0;
+    Schedule visit;
+    Limit limit;
     privacy::Rule selected;
     std::future<Result> task;
     quint64 taskEpoch=0,taskAt=0;
     qint64 taskWall=0;
     Fingerprint previous;
     void clearFocus();
-    void start(QByteArray expected);
+    void start(QByteArray expected,int minutes);
     void settle();
     void observe();
     void pollCapture();

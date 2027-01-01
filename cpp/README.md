@@ -1,54 +1,41 @@
 # TimeLens · Windows C++ / Qt
 
-> [AI 接手指南](../AI_HANDOFF.md) · [未完成任务](BACKLOG.md) · [M1.2 操作指南与复测](M1.2.md) · 当前仅使用示例记录。
+[M2 操作指南](M2.md) · [验证记录](VALIDATION.md) · [交接](../AI_HANDOFF.md) · [开发计划](PLAN.md) · [待办](BACKLOG.md)
 
-[Windows M0b 与 M1 验收报告](WINDOWS-M0B.md) · [开发方案](PLAN.md)
+默认暂停。先用「查看示例」浏览隔离的合成记录，或按指南为 TimeLensSample.exe 单独授权。主界面只通过父子管道控制记录进程，截图、遮罩、去重、OCR 和数据库写入均在记录进程完成。桌面异步只读访问加密库。
 
-## M1 控制台
+## 构建
 
-以下 M0 的构建命令同时生成 TimeLens.exe 和 TimeLens.Recorder.exe。将 Qt bin 加入 PATH 后运行前者。两个程序放在同一目录。子进程仅演练控制，未连接截图模块。可用 --self-test 执行暂停及崩溃重连回归。--preview 将当前自有 QML 窗口导出到程序旁的 preview.png 并退出。部署时对桌面程序运行 windeployqt --release --qmldir desktop，保留 VC++ 运行库并审核许可。
+需要 Windows x64、Visual Studio 的 MSVC x64 开发环境、Windows SDK、CMake 3.25+、Ninja、Qt 6.8+ MSVC x64 的 Quick、Widgets、SVG、QML 及 vcpkg。实测 Qt 6.10.3。真实截图测试需要可交互本地桌面、D3D11、英语和简体中文 OCR。首次构建联网获取依赖。
 
-## M0b 复测
-
-使用下方构建步骤之后，在 cpp 下执行。压力测试和对照会显示自有测试窗，期间请保持其可见。对照脚本仅激活它创建的窗口。Go 需要原项目的 Go 版本、CGO_ENABLED=1、兼容的 C 编译器与 .NET 9 Windows 桌面运行时及 SDK。构建脚本只复制源码到构建目录，不改原版。建议用独立的基准目录，避免混用调试过的 DLL。
-
-~~~powershell
-$b = '../build/qt-m0'
-& "$b/TimeLensM0.exe" --stress
-& "$b/TimeLensM0.exe" --scroll
-& "$b/TimeLensM0.exe" --compat
-./bench/cold.ps1 $b
-./bench/build-go.ps1 $b
-$results = ./bench/compare.ps1 $b
-python bench/summary.py $results
-~~~
-
-## M0 基础探针
-
-[项目开发方案](PLAN.md) · [本机验收记录](RESULTS.md)
-
-独立 C++ 技术探针。无参数启动未打包程序会退出，目的是防止误启动。测试仅取自建的无边框窗口，不接受外部窗口句柄。运行时会短暂显示测试卡，请保持桌面解锁并让窗口正常显示。不会启动后台记录、写旧版数据、安装服务或发送截图。运行结束清除临时测试库。
-
-## 从源码复测
-
-需要 Windows 11 x64、可用 D3D11、MSVC x64 开发者命令行、Windows SDK 10.0.26100、CMake 3.25+、Ninja、Qt 6.10.3 MSVC 2022 x64（含 Quick、QML、Qt Quick Controls Basic、Widgets 和 SVG 插件），以及英语和简体中文 OCR 语言组件。Qt 安装目录按实际替换。首次配置要联网获取带 SHA256 校验的 SQLite 头文件和 SQLitePCLRaw.lib.e_sqlcipher 的原生 DLL，不使用 .NET 运行时。在 cpp 目录打开 Developer PowerShell 7。
+在 x64 Developer PowerShell 7 中进入 cpp，按本机安装位置调整变量。
 
 ~~~powershell
 $qt = 'C:\Qt\6.10.3\msvc2022_64'
+$vcpkg = "$env:VSINSTALLDIR\VC\vcpkg"
 $env:Path = "$qt\bin;$env:Path"
-cmake -S . -B ../build/qt-m0 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt"
-cmake --build ../build/qt-m0 --parallel 2
-ctest --test-dir ../build/qt-m0 -V
+$b = '../build/qt-m2'
+cmake -S . -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+cmake --build $b --parallel 3
+ctest --test-dir $b -LE interactive --output-on-failure
+& "$b/TimeLens.exe" --demo
 ~~~
 
-仅测存储用 ctest -R vault。直接运行 TimeLensM0.exe --probe 输出单行 JSON，退出码 0 表示全部断言通过。可在独立 PowerShell 中设置 QT_SCALE_FACTOR 为 0.8、1.2、1.6 后复测。探针包含交互式窗口，不能在无桌面的 CI 上声称已通过。
+vcpkg.json 固定 OpenSSL 依赖基线。[SqlCipher.cmake](cmake/SqlCipher.cmake) 校验 [SQLCipher 4.22.0 源码](https://github.com/sqlcipher/sqlcipher/releases/tag/v4.22.0) 的 SHA-256，用上游 NMake 和 Jimsh 生成配套源码及头文件。已有 x64-windows 安装前缀时可用 -DTIMELENS_OPENSSL_ROOT=前缀 替代工具链参数。预下载同一归档后可加 -DTIMELENS_SQLCIPHER_ARCHIVE=完整文件路径。使用新构建目录，避免加载旧 DLL。
 
-## 包身份验证
-
-在已开启开发者模式且安装 VC++ 运行库的本机执行下列命令。脚本用 windeployqt 放置依赖，MakeAppx 生成未签名包，临时注册解包目录并通过应用 ID 启动。已存在同名注册会拒绝运行。结束时仅注销本轮注册，不改开发者模式或证书。构建目录保留本轮 stage 和未签名包供排查，不适合分发。
+## 验证与部署
 
 ~~~powershell
-./package-test.ps1 -Build ../build/qt-m0
+ctest --test-dir $b -L interactive -V
+& "$b/TimeLensSample.exe" --soak
+& "$b/TimeLensM0.exe" --resources
+cmake --build $b --target history_scale
+& "$b/history_scale.exe" --100k
+./deploy.ps1 -Build $b -Destination ../build/portable-new
 ~~~
 
-微软要求桌面应用使用 [Windows.Media.Ocr](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr) 时具备包身份。未打包结果只用于本机诊断。采集通过 [CreateForWindow](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) 绑定测试窗口。加密库使用 [第三方 NuGet 原生组件](https://www.nuget.org/packages/SQLitePCLRaw.lib.e_sqlcipher/2.1.11)，仅用于可行性测试。发布前须独立审核版本、许可证和安全更新。
+交互测试会显示自己的测试窗口，保持测试卡在前台，切换窗口会中止或导致断言失败。基准使用临时目录，要求至少 3 GiB 空闲。可用 --10k 快速检查。部署目标必须尚不存在。未设置 VCToolsRedistDir 时需目标机已安装 x64 VC++ 运行时。可用 --self-test 验证部署目录，用 --preview --history 输出自有合成窗口 preview.png。
+
+在已具备开发者模式的测试环境可执行 ./package-recorder-test.ps1 -Build $b。脚本验证未签名包、临时注册独立的 TimeLens.RecorderCheck 并运行测试卡，最后仅注销本轮注册。不安装证书，不更改系统设置。包身份要求见 [Windows.Media.Ocr](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr)。详见 [依赖说明](THIRD_PARTY.md)。
+
+[M0b 报告](WINDOWS-M0B.md) 和 [M1.2 演示](M1.2.md) 保留作历史记录。Go 代码和数据库独立，macOS 暂缓。

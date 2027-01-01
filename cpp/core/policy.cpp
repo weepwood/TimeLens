@@ -17,9 +17,10 @@ bool excluded(const QString& path) {
     const auto name=QFileInfo(path).completeBaseName().toLower();
     static const QRegularExpression forbidden(
         "^(timelens($|[.])|keepass|1password|bitwarden|lastpass|dashlane|enpass|nordpass|"
-        "credentialui|consent$|logonui|lockapp|winlogon|securityhealth|mstsc|rdclient|"
+        "credentialui|consent$|logonui|lockapp|winlogon|securityhealth|mstsc|rdclient|msrdc|"
+        "anydesk|teamviewer|rustdesk|sunloginclient|todesk|remotedesktop|parsec|protonpass|roboform|"
         "chrome$|msedge|firefox|iexplore|opera|brave|vivaldi|waterfox|librewolf|torbrowser|"
-        "arc$|360se|360chrome|qqbrowser|browser$|explorer$|applicationframehost|"
+        "arc$|zen$|duckduckgo|chromium|floorp|palemoon|yandex|sogouexplorer|maxthon|360se|360chrome|qqbrowser|browser$|explorer$|applicationframehost|"
         "shellexperiencehost|searchhost|startmenuexperiencehost|taskmgr$)");
     return forbidden.match(name).hasMatch();
 }
@@ -32,9 +33,9 @@ bool supportsSnapshot(const QString& path) {
 }
 bool sensitive(const QString& text) {
     static const QRegularExpression pattern(
-        QStringLiteral("密码|口令|验证码|私钥|助记词|银行卡|信用卡|身份证|密钥|安全码|无痕|隐私浏览|"
+        QStringLiteral("密码|口令|验证码|动态码|校验码|登录码|恢复码|备份码|支付码|私钥|助记词|银行卡|信用卡|身份证|密钥|安全码|无痕|隐私浏览|"
         "password|passcode|passphrase|onetime(code|password)|accesstoken|privatekey|apikey|"
-        "authorization[:：]|bearer|recoveryphrase|seedphrase|securitycode|cvv|"
+        "clientsecret|secretkey|refreshtoken|authenticatorcode|recoverycode|otp[:：0-9]|totp|authorization[:：]|bearer|recoveryphrase|seedphrase|securitycode|cvv|"
         "inprivate|incognito|privatebrowsing|[0-9]{15,19}|sk[a-z0-9]{20,}"));
     QString normalized=text.normalized(QString::NormalizationForm_KC).toCaseFolded();
     static const QRegularExpression gaps(QStringLiteral("[\\s\\p{Z}\\p{Cf}_\\-]+"));

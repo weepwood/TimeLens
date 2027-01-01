@@ -1,0 +1,90 @@
+{
+    "by_app": {
+        "first": 4.7123,
+        "max": 2.9392,
+        "median": 1.8931,
+        "p95": 2.7741
+    },
+    "cleanup": true,
+    "clear_ms": 13400,
+    "clear_reopen": true,
+    "common_fts": {
+        "first": 5.013,
+        "max": 2.512,
+        "median": 1.5587,
+        "p95": 2.3329
+    },
+    "deep_page": {
+        "first": 1.0901,
+        "max": 0.9115,
+        "median": 0.6378,
+        "p95": 0.8184
+    },
+    "delete_reopen": true,
+    "empty_used_bytes": 655360,
+    "fts_miss": {
+        "first": 0.0637,
+        "max": 0.114,
+        "median": 0.0683,
+        "p95": 0.1105
+    },
+    "image": {
+        "first": 1.9024,
+        "max": 2.7145,
+        "median": 1.9943,
+        "p95": 2.403
+    },
+    "insert_total_ms": 270990,
+    "iterations": 25,
+    "latest": {
+        "first": 1.9832,
+        "max": 1.1713,
+        "median": 0.6051,
+        "p95": 0.691
+    },
+    "mixed": {
+        "first": 4.6405,
+        "max": 2.0337,
+        "median": 1.3413,
+        "p95": 1.8348
+    },
+    "peak_bytes": 110854144,
+    "qt": "6.10.3",
+    "rare_fts": {
+        "first": 9.2812,
+        "max": 5.9502,
+        "median": 2.6218,
+        "p95": 4.2625
+    },
+    "recent_ms": 1636,
+    "remove_ms": 78,
+    "reopen_ms": 109,
+    "rows": 100000,
+    "short_common": {
+        "first": 0.8901,
+        "max": 2.2706,
+        "median": 0.9567,
+        "p95": 2.1603
+    },
+    "short_miss": {
+        "first": 0.0676,
+        "max": 0.1201,
+        "median": 0.0582,
+        "p95": 0.1166
+    },
+    "short_rare": {
+        "first": 0.6268,
+        "max": 0.3269,
+        "median": 0.1384,
+        "p95": 0.2055
+    },
+    "source": "synthetic 640x360, 32 reusable patterns, supplied mixed text",
+    "thumb": {
+        "first": 3.8321,
+        "max": 0.6582,
+        "median": 0.5871,
+        "p95": 0.6396
+    },
+    "units": "milliseconds",
+    "used_bytes": 491241472
+}

@@ -102,6 +102,7 @@ int main(int argc,char** argv) {
                     started=GetTickCount64();
                     last=request["id"].toInt();
                     session.handle(request);
+                    started=GetTickCount64();
                     if(!reply(session.state(last)))throw std::runtime_error("pipe");
                     if(request["cmd"]=="quit")return app.quit();
                 }

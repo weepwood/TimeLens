@@ -43,11 +43,15 @@ int main(int argc,char** argv) {
     CHECK(!valid({"//fileserver/share/file.exe","abc"}));
     CHECK(!valid({"C:/secret/../program.exe","id"}));
     CHECK(excluded("C:/apps/chrome.exe") && excluded("C:/apps/1Password.exe"));
+    CHECK(excluded("C:/apps/rustdesk.exe") && excluded("C:/apps/msrdc.exe"));
+    CHECK(excluded("C:/apps/DuckDuckGo.exe") && excluded("C:/apps/protonpass.exe"));
     CHECK(!supportsSnapshot("C:/apps/unknown.exe"));
     CHECK(!write(file,{{{"C:/apps/unknown.exe","abc"},Snapshot}}));
     CHECK(!write(file,{{{"C:/apps/firefox.exe","abc"},Activity}}));
     CHECK(sensitive("P A s s W O R D") && sensitive("验 证 码") && sensitive("API_KEY"));
     CHECK(sensitive("安全码") && sensitive("1234 5678 9012 3456"));
+    CHECK(sensitive("OTP: 123456") && sensitive("ＣＬＩＥＮＴ＿ＳＥＣＲＥＴ"));
+    CHECK(sensitive("恢复 码") && sensitive("refresh-token") && !sensitive("hotpot recipes"));
     CHECK(!sensitive("TimeLens 7429 个人电脑时光机"));
     for(auto size:{QSize(1,1),QSize(17,21),QSize(935,584),QSize(1920,1080)}) {
         QImage a(size,QImage::Format_RGB32);

@@ -1,5 +1,9 @@
 # 更新记录
 
+## Windows Qt M2 本地开发预览
+
+新增真实授权、前台监测、遮罩截图、敏感过滤、加密历史、检索与回放。更换为源码构建的 SQLCipher 4.22.0。见 [验证记录与限制](cpp/VALIDATION.md)。Go 版保持独立。
+
 ## v0.2.0-preview.1 · Windows M2
 
 首个公开预览版本。支持 Windows 11 x64。Mac 仅包含实验性原生探针。

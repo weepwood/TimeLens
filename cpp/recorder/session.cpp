@@ -21,6 +21,7 @@ void Session::clearFocus() {
 }
 void Session::pause(QString why) {
     running=false;
+    limit={};
     monitor.stop();
     clearFocus();
     approved.clear();
@@ -28,7 +29,7 @@ void Session::pause(QString why) {
     reason=why;
 }
 bool Session::allowed()const{
-    return running && !monitor.interrupted && owner.permits() &&
+    return running && !limit.expired(now()) && !monitor.interrupted && owner.permits() &&
         now()-heartbeat<wire::OwnerTimeout && inputAllowed() &&
         (!owner.fixturePid ? !idle():true) && !digest.isEmpty() && fileDigest(config)==digest;
 }
@@ -39,7 +40,7 @@ bool Session::permitted(quint64 epoch,privacy::Mode required)const{
     return mode>=required && monitor.generation->load()==epoch && owner.permits();
 }
 
-void Session::start(QByteArray expected) {
+void Session::start(QByteArray expected,int minutes) {
     if(running || task.valid())return pause("busy");
     if(!monitor.usable() || !inputAllowed() || !owner.permits())return pause("session");
     if(!history.writable())return pause("full");
@@ -54,6 +55,7 @@ void Session::start(QByteArray expected) {
     }
     if(!count)return pause("empty");
     if(!monitor.start())return pause("session");
+    limit.set(now(),minutes);
     digest=expected;
     shots=dropped=0;
     nextPoll=lastPoll=now();
@@ -65,7 +67,7 @@ void Session::handle(const QJsonObject& request) {
     auto cmd=request["cmd"].toString();
     if(cmd=="ping")return;
     lastChanged=0;
-    if(cmd=="start")start(request["policy"].toString().toLatin1());
+    if(cmd=="start")start(request["policy"].toString().toLatin1(),request["minutes"].toInt(-1));
     else if(cmd=="pause" || cmd=="quit")pause();
     else if(cmd=="pin") {
         if(history.pin(request["row"].toInteger(),request["value"].toBool()))++revision;
@@ -90,7 +92,7 @@ void Session::settle() {
     }
     auto result=task.get();
     if(!running || currentEpoch!=taskEpoch || !permitted(taskEpoch,privacy::Snapshot))return;
-    nextFrame=now()+(owner.fixturePid?550:5000);
+    visit.frame=now()+(owner.fixturePid?550:5000);
     if(result.status!=Outcome::Ready) {
         ++dropped;
         switch(result.status) {
@@ -104,10 +106,11 @@ void Session::settle() {
         }
         return;
     }
-    if(!history.writable(result.frame.png.size()+result.frame.thumb.size()+result.frame.body.size()*6))
+    if(!history.writable(result.frame.png.size()+result.frame.thumb.size()+result.frame.body.size()*32))
         return pause("full");
     const auto name=QFileInfo(current.app.path).fileName();
     auto id=history.snapshot(name,taskWall,result.frame,[&]{return permitted(taskEpoch,privacy::Snapshot);});
+    if(!id && !history.writable())return pause("full");
     if(id) {
         ++revision;
         ++shots;
@@ -116,14 +119,17 @@ void Session::settle() {
     }
 }
 void Session::pollCapture(){
-    if(selected.mode!=privacy::Snapshot || task.valid() || now()<nextFrame ||
+    if(selected.mode!=privacy::Snapshot || task.valid() || now()<visit.frame ||
        !permitted(currentEpoch,privacy::Snapshot))return;
+    DWORD handles=0;
+    const bool measured=GetProcessHandleCount(GetCurrentProcess(),&handles);
+    if(!resourceBudget(measured,handles))return pause("resources");
     taskAt=now();
     taskWall=utc();
     taskEpoch=currentEpoch;
     Ticket ticket{current,selected,currentEpoch,monitor.generation,
-         [who=owner,path=config,hash=digest]{
-             return who.permits() && (who.fixturePid || !idle()) && fileDigest(path)==hash;
+         [who=owner,path=config,hash=digest,expires=limit]{
+             return !expires.expired(now()) && who.permits() && (who.fixturePid || !idle()) && fileDigest(path)==hash;
          }};
     reason="processing";
     task=std::async(std::launch::async,[ticket,prior=previous](){
@@ -133,14 +139,19 @@ void Session::pollCapture(){
 void Session::observe() {
     const auto time=now();
     const auto stamp=utc();
-    if(time-lastPoll>4500 || !inputAllowed() || monitor.interrupted)return pause("session");
-    if(fileDigest(config)!=digest)return pause("policy");
-    if(!owner.permits() || time-heartbeat>=wire::OwnerTimeout)return pause("disconnected");
+    const auto gate=assess(time,lastPoll,heartbeat,limit,!monitor.interrupted && inputAllowed(),
+                             owner.permits(),fileDigest(config)==digest,!owner.fixturePid && idle());
     lastPoll=time;
-    if(!owner.fixturePid && idle()) {
+    switch(gate) {
+    case Check::Session:return pause("session");
+    case Check::Revoked:return pause("policy");
+    case Check::Disconnected:return pause("disconnected");
+    case Check::Expired:return pause("expired");
+    case Check::Idle:
         if(current)clearFocus();
         reason="idle";
         return;
+    case Check::Continue:break;
     }
     auto epoch=monitor.generation->load();
     auto target=foreground(approved,owner.fixtureWindow,owner.fixturePid);
@@ -149,33 +160,29 @@ void Session::observe() {
         reason="waiting";
         return;
     }
-    if(target!=current || epoch!=currentEpoch ||
-       qAbs(stamp-wall-qint64(time-since))>2000 ||
-       QDateTime::fromMSecsSinceEpoch(stamp).date()!=QDateTime::fromMSecsSinceEpoch(wall).date()) {
+    if(target!=current || epoch!=currentEpoch || !visit.continuous(time,stamp)) {
         clearFocus();
         current=target;
         currentEpoch=monitor.generation->load();
         for(auto& rule:approved)if(rule.app==target.app)selected=rule;
-        since=time;
-        wall=stamp;
-        nextActivity=time+(owner.fixturePid?400:1000);
-        nextFrame=time+(owner.fixturePid?550:1400);
+        visit.reset(time,stamp,owner.fixturePid!=0);
         reason="settling";
         return;
     }
-    if(time>=nextActivity) {
+    if(time>=visit.activity) {
         if(!history.writable())return pause("full");
-        auto id=history.activity(QFileInfo(current.app.path).fileName(),wall,wall+qint64(time-since),
+        auto id=history.activity(QFileInfo(current.app.path).fileName(),visit.wall,visit.end(time),
             activityId,[&]{return permitted(currentEpoch,privacy::Activity);});
         if(!id){clearFocus();reason="waiting";return;}
         if(!activityId)reason="activity";
         activityId=id;
-        nextActivity=time+3000;
+        visit.activity=time+3000;
         ++revision;
     }
     if(activityId)pollCapture();
 }
 void Session::tick() {
+    if(running && limit.expired(now()))pause("expired");
     if(running && (monitor.interrupted || !owner.permits() || now()-heartbeat>=wire::OwnerTimeout))
         pause(monitor.interrupted?"session":"disconnected");
     if(now()>=nextPurge) {
@@ -189,9 +196,10 @@ void Session::tick() {
     settle();
 }
 QJsonObject Session::state(int id)const {
-    return {{"v",wire::Version},{"id",id},{"running",running},{"reason",reason},{"busy",pending()},
+    static const bool packaged=!packageIdentity().isEmpty();
+    return {{"v",wire::Version},{"packaged",packaged},{"id",id},{"running",running},{"reason",reason},{"busy",pending()},
         {"app",current?QFileInfo(current.app.path).fileName():QString()},
         {"shots",shots},{"dropped",dropped},{"revision",revision},{"affected",lastChanged},
-        {"bytes",history.usedBytes()}};
+        {"bytes",history.usedBytes()},{"remaining",limit.left(now())}};
 }
 }
