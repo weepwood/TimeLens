@@ -13,13 +13,21 @@ jobs:
   package:
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: D:\a\_temp\vcpkg-binaries
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: D:\a\_temp\vcpkg-binaries
+          key: x64-windows-2025-${{ hashFiles('cpp/vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: x64-windows-2025-${{ hashFiles('cpp/vcpkg.json') }}-
       - name: Compile, test, install and uninstall
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
           ./cpp/windows-ci.ps1 -Version $version
       - uses: actions/upload-artifact@v4
@@ -28,8 +36,32 @@ jobs:
           path: ${{ runner.temp }}/tl/out/
           if-no-files-found: error
           retention-days: 14
+  qt-sources:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/cpp-m')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect corresponding Qt sources
+        run: |
+          mkdir sources
+          cd sources
+          cp ../cpp/qt-sources.sha256 .
+          while read -r hash file; do
+            curl -fsSL --retry 3 --max-time 150 "https://download.qt.io/archive/qt/6.10/6.10.3/submodules/$file" -o "$file"
+          done < qt-sources.sha256
+          sha256sum --check qt-sources.sha256
+          zip -0 ../Qt-6.10.3-sources.zip *.tar.xz qt-sources.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qt-sources
+          path: Qt-6.10.3-sources.zip
+          compression-level: 0
+          retention-days: 2
   release:
-    needs: package
+    needs: [package, qt-sources]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cpp-m')
     runs-on: ubuntu-latest
     permissions:
@@ -40,15 +72,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: TimeLens-Qt-Windows-x64
+          merge-multiple: true
           path: dist
       - name: Verify and publish preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
+          sed -i 's/\r$//' SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
+          sha256sum Qt-6.10.3-sources.zip >> SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
             --title "TimeLens Qt · Windows x64 · $GITHUB_REF_NAME" \
             --notes-file ../cpp/RELEASE.md \
-            TimeLens-Windows-x64-Setup.exe TimeLens-Windows-x64-Portable.zip SHA256SUMS.txt
+            TimeLens-Windows-x64-Setup.exe TimeLens-Windows-x64-Portable.zip Qt-6.10.3-sources.zip SHA256SUMS.txt

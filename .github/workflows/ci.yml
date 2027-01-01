@@ -1,5 +1,12 @@
 name: Windows CI
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['cpp/**', '.github/workflows/qt-windows.yml']
+  pull_request:
+    paths-ignore: ['cpp/**', '.github/workflows/qt-windows.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

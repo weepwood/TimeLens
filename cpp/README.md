@@ -1,6 +1,6 @@
 # TimeLens · Windows C++ / Qt M2.1
 
-[M2 操作指南](M2.md) · [验证记录](M2.1.md) · [交接](../AI_HANDOFF.md) · [开发计划](PLAN.md) · [待办](BACKLOG.md)
+[打包与发布](PUBLISH.md) · [M2 操作指南](M2.md) · [验证记录](M2.1.md) · [交接](../AI_HANDOFF.md) · [开发计划](PLAN.md) · [待办](BACKLOG.md)
 
 默认暂停。先用「查看示例」浏览隔离的合成记录，或按指南为 TimeLensSample.exe 单独授权。主界面只通过父子管道控制记录进程，截图、遮罩、去重、OCR 和数据库写入均在记录进程完成。桌面异步只读访问加密库。
 
